@@ -1,0 +1,290 @@
+// Schema completo do sistema de monitoramento + afiliados WhatsApp
+// Prisma + PostgreSQL (Vercel Postgres / Neon / Supabase)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// CONTAS / TENANTS
+// ============================================================
+model Account {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  createdAt   DateTime @default(now())
+
+  mlAffiliateId    String? // ex: ID de afiliado Mercado Livre
+  amazonTag        String? // ex: gta6dicas-20
+  amazonStoreId    String?
+  metaAdAccountId  String? // ex: act_1234567890
+
+  numbers     WhatsAppNumber[]
+  groups      Group[]
+  offers      Offer[]
+  links       AffiliateLink[]
+  campaigns   Campaign[]
+  creatives   Creative[]
+  apiKeys     ApiKey[]
+}
+
+model ApiKey {
+  id         String   @id @default(cuid())
+  accountId  String
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name       String
+  key        String   @unique
+  lastUsedAt DateTime?
+  createdAt  DateTime @default(now())
+}
+
+// ============================================================
+// WHATSAPP — números, instâncias e grupos
+// ============================================================
+model WhatsAppNumber {
+  id             String   @id @default(cuid())
+  accountId      String
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  instanceName   String   @unique          // nome da instância na Evolution API
+  label          String                     // "Número 1 — Vendas"
+  phoneNumber    String?
+  status         String   @default("DISCONNECTED") // CONNECTED | CONNECTED_WAITING_QR | DISCONNECTED
+  evolutionUrl   String                     // URL base da Evolution API (ex: https://wa.seu-host.com)
+  evolutionApiKey String
+  webhookSecret  String                     // valida chamadas da Evolution para este número
+  createdAt      DateTime @default(now())
+
+  groups         Group[]
+  sentMessages   SentMessage[]
+}
+
+model Group {
+  id             String   @id @default(cuid())
+  accountId      String
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  numberId       String
+  number         WhatsAppNumber @relation(fields: [numberId], references: [id], onDelete: Cascade)
+
+  remoteJid      String   // ex: 1203630xxxx@g.us
+  name           String
+  niche          String?  // eletrodomesticos | mercado_casa | ...
+  kind           String   @default("TARGET") // TARGET (posto ofertas) | SOURCE (leio p/ espelhar)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  members        GroupMember[]
+  membershipEvents GroupEvent[]
+  sentMessages   SentMessage[]
+  mirrorRules    MirrorRule[]
+
+  @@unique([numberId, remoteJid])
+  @@index([accountId, kind])
+}
+
+model GroupMember {
+  id         String   @id @default(cuid())
+  groupId    String
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  jid        String   // telefone/@lid
+  phone      String?
+  name       String?
+  joinedAt   DateTime @default(now())
+  leftAt     DateTime?
+  isActive   Boolean  @default(true)
+
+  @@unique([groupId, jid])
+  @@index([groupId, isActive])
+}
+
+// Evento bruto: add / remove / promote / demote / join / leave / invite
+model GroupEvent {
+  id         String   @id @default(cuid())
+  groupId    String
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  type       String   // JOIN | LEAVE | PROMOTE | DEMOTE | INVITE | REMOVE
+  jid        String
+  phone      String?
+  name       String?
+  source     String   @default("evolution") // evolution | baileys | manual
+  raw        Json?
+  occurredAt DateTime @default(now())
+
+  @@index([groupId, occurredAt])
+  @@index([type, occurredAt])
+}
+
+// ============================================================
+// ESPELHAMENTO (mirror): leer grupo source -> publicar em target
+// ============================================================
+model MirrorRule {
+  id             String   @id @default(cuid())
+  groupId        String
+  group          Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name           String
+  enabled        Boolean  @default(true)
+  sourceJid      String                 // grupo que eu leio (ex: grupo de ofertas de terceiro)
+  targetJids     String[]               // grupos onde eu publico
+  keywords       String[]               // filtros, ex: ["oferta","cupom","promoção"]
+  rewriteAffiliate Boolean @default(true) // reescreve links com meu tag de afiliado
+  delaySeconds   Int      @default(5)    // anti-flood
+  maxPerHour     Int      @default(20)   // rate limit
+  createdAt      DateTime @default(now())
+}
+
+// ============================================================
+// OFERTAS E LINKS
+// ============================================================
+model Offer {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  imageUrl    String?
+  price       Decimal? @db.Decimal(12, 2)
+  originalPrice Decimal? @db.Decimal(12, 2)
+  couponCode  String?
+  sourceUrl   String   // link original
+  store       String   // mercado_livre | amazon | outro
+  niche       String?
+  rawPayload  Json?
+  status      String   @default("NEW") // NEW | READY | PUBLISHED | EXPIRED | REJECTED
+  createdAt   DateTime @default(now())
+
+  links       AffiliateLink[]
+  sentMessages SentMessage[]
+
+  @@index([accountId, status, createdAt])
+}
+
+model AffiliateLink {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  offerId     String?
+  offer       Offer?   @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  slug        String   @unique           // short code: /r/abc123
+  targetUrl   String                     // link final com meu afiliado
+  store       String
+  clicks      Int      @default(0)
+  uniqueClicks Int     @default(0)
+  conversions Int      @default(0)
+  revenue     Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+
+  clicksLog   LinkClick[]
+
+  @@index([accountId, createdAt])
+}
+
+model LinkClick {
+  id        String   @id @default(cuid())
+  linkId    String
+  link      AffiliateLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  ip        String?
+  ua        String?
+  referrer  String?
+  groupJid  String?
+  createdAt DateTime @default(now())
+
+  @@index([linkId, createdAt])
+}
+
+// ============================================================
+// CAMPANHAS (agendamento de postagens por nicho)
+// ============================================================
+model Campaign {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name        String
+  niche       String?
+  groupIds    String[]
+  schedule    String?  // cron ou "HH:MM" se daily
+  enabled     Boolean  @default(true)
+  template    String?  // template da mensagem
+  createdAt   DateTime @default(now())
+
+  sentMessages SentMessage[]
+}
+
+model SentMessage {
+  id          String   @id @default(cuid())
+  numberId    String
+  number      WhatsAppNumber @relation(fields: [numberId], references: [id], onDelete: Cascade)
+  groupId     String?
+  group       Group?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  offerId     String?
+  offer       Offer?   @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  campaignId  String?
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  messageId   String?
+  body        String
+  status      String   @default("PENDING") // PENDING | SENT | FAILED
+  error       String?
+  sentAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([numberId, sentAt])
+}
+
+// ============================================================
+// MÉTRICAS — ganhos (Amazon/ML), gastos (Meta Ads), ROI
+// ============================================================
+model RevenueEntry {
+  id         String   @id @default(cuid())
+  accountId  String
+  store      String   // mercado_livre | amazon
+  date       DateTime @db.Date
+  clicks     Int      @default(0)
+  orders     Int      @default(0)
+  items      Int      @default(0)
+  revenue    Decimal  @default(0) @db.Decimal(12, 2) // comissões
+  meta       Json?    // payload bruto da API
+  createdAt  DateTime @default(now())
+
+  @@unique([accountId, store, date])
+}
+
+model AdsSpend {
+  id         String   @id @default(cuid())
+  accountId  String
+  platform   String   @default("meta")
+  date       DateTime @db.Date
+  spend      Decimal  @default(0) @db.Decimal(12, 2)
+  impressions Int     @default(0)
+  clicks     Int      @default(0)
+  leads      Int      @default(0)
+  purchases  Int      @default(0)
+  revenue    Decimal  @default(0) @db.Decimal(12, 2)
+  raw        Json?
+  createdAt  DateTime @default(now())
+
+  @@unique([accountId, platform, date])
+}
+
+// ============================================================
+// CRIATIVOS (para Face Ads / Runware)
+// ============================================================
+model Creative {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name        String
+  kind        String   @default("IMAGE") // IMAGE | VIDEO | CAROUSEL
+  niche       String?
+  headline    String?
+  body        String?
+  cta         String?
+  assetUrl    String?
+  prompt      String?  // prompt usado no Runware
+  status      String   @default("DRAFT") // DRAFT | APPROVED | RUNNING | PAUSED
+  metaAdId    String?
+  perf        Json?    // métricas: CTR, CPL, ROAS
+  createdAt   DateTime @default(now())
+}

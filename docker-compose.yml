@@ -1,0 +1,37 @@
+# Rodar no Hetzner (VPS Ubuntu/Debian)
+# Evolution API + MongoDB (banco da Evolution) + Redis (opcional)
+version: "3.8"
+services:
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    networks: [evo-net]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [evo-net]
+
+  evolution-api:
+    image: evolutionapi/evolution-api:2.1.4
+    restart: unless-stopped
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/evolution
+      - REDIS_URI=redis://redis:6379
+      - GLOBAL_API_KEY=${EVOLUTION_API_KEY}
+      - WEBHOOK_SECRET=${EVOLUTION_WEBHOOK_SECRET}
+    ports:
+      - "8080:8080"
+    volumes:
+      - evo_instance:/instance
+    depends_on: [mongodb, redis]
+    networks: [evo-net]
+
+volumes:
+  mongo_data:
+  evo_instance:
+
+networks:
+  evo-net:
