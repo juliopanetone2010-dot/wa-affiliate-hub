@@ -10,14 +10,17 @@ export default async function Fila() {
     chave: x.chave, nome: x.nome, foto: x.foto, loja: x.loja, por: x.por, de: x.de,
     desconto: x.de && x.por && x.de > x.por ? (100 * (x.de - x.por)) / x.de : null,
     cupom: x.cupom, url: x.url, data: x.desde, funil: x.funil, origem: x.grupo_origem,
-    extra: x.por_post && x.por && x.por_post !== x.por ? `no concorrente: ${brl(x.por_post)}` : undefined,
+    // 30/11 Julio: "coloca que horas vai sair os próximos"
+    extra: [x.previsao ? `⏱ sai ~${x.previsao} (${x.posicao}º do ${x.funil})${x.vence_antes ? ' · vence antes da vez' : ''}${x.fora_janela ? ' · fora do horário' : ''}` : 'já saiu nas últimas 24 h: o espelho pula',
+      x.vence_min != null ? `vale mais ${x.vence_min} min` : '',
+      x.por_post && x.por && x.por_post !== x.por ? `no concorrente: ${brl(x.por_post)}` : ''].filter(Boolean).join(' · '),
   }))
   const grupos = (r.dados?.grupos || []).map((g: any) => ({ id: g.id, nome: g.nome }))
   const cfg = c.dados || {}
 
   return (
     <>
-      <Cabecalho ajuda="O que o espelho pegou dos concorrentes e ainda está esperando a vez de sair (vale 1 hora). O preço mostrado é o visto no concorrente; antes de postar o espelho reconfere na loja. Os cartões de cima mostram o ritmo de cada robô. Use Postar agora, Pro início ou Excluir." titulo="Fila do espelho" sub="O que o espelho pegou dos concorrentes e está esperando a vez (espelho-postar*.json)" />
+      <Cabecalho ajuda="O que o espelho pegou dos concorrentes e ainda está esperando a vez de sair (vale 1 hora). O preço mostrado é o visto no concorrente; antes de postar o espelho reconfere na loja. Os cartões de cima mostram o ritmo de cada robô. Use Postar agora, Pro início ou Excluir." titulo="Fila do espelho" sub="O que o espelho pegou dos concorrentes, na ordem em que sai, com o horário previsto" />
       <Aviso erro={f.erro} />
       {c.dados && <div className="mb-6"><Intervalo config={c.dados} /></div>}
       <div className="mb-6 grid gap-4 md:grid-cols-3">

@@ -100,9 +100,11 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
   const alternar = (t: string) => setTermos((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]))
   const extras = termos.filter((t) => !BLOCOS.some(([, l]) => l.includes(t)))
 
-  async function garimpar() {
+  const [livre, setLivre] = useState('')
+  async function garimpar(lista?: string[]) {
+    const busca = lista || termos
     setOcupado(true); setMsg('')
-    const r = await post('garimpar', { termos, desconto_min: desconto })
+    const r = await post('garimpar', { termos: busca, desconto_min: desconto })
     const j = await r.json().catch(() => ({}))
     setOcupado(false)
     if (!r.ok) { setMsg(j.erro || `erro ${r.status}`); return }
@@ -129,6 +131,18 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
 
   return (
     <div className="space-y-6">
+      {/* 30/11 Julio: "se eu digitar o que eu quero garimpar ... ele tem que ler e garimpar, cria uma parte pra isso" */}
+      <section className="cartao p-5">
+        <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); if (livre.trim()) garimpar([livre.trim()]) }}>
+          <div className="flex-1">
+            <label htmlFor="livre" className="rotulo">O que você quer garimpar?</label>
+            <input id="livre" value={livre} onChange={(e) => setLivre(e.target.value)} className="campo mt-1 w-full"
+              placeholder="ex.: absorvente, papel higiênico e ofertas para casa · lava e seca 11kg · tênis nike" />
+            <p className="mt-1 text-[11px] text-apagado">Escreve do seu jeito: o servidor separa os produtos (vírgula ou “e”), ignora “ofertas”, “para”… e troca nicho (casa, limpeza, pet, bebê, mercado) pelos produtos dele.</p>
+          </div>
+          <button type="submit" disabled={!livre.trim() || ocupado} className="botao-pri h-11 shrink-0 px-6">{ocupado ? 'Garimpando…' : 'Garimpar isso'}</button>
+        </form>
+      </section>
       <section className="cartao p-5">
         <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
           <div className="space-y-3">
@@ -160,7 +174,7 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
               <input type="checkbox" checked={postar} onChange={(e) => setPostar(e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-600" />
               <span>Postar a melhor oferta no grupo agora<span className="block text-xs text-apagado">a de maior desconto; o link sai como meli.la</span></span>
             </label>
-            <button onClick={garimpar} disabled={!termos.length || ocupado} className="botao-pri h-11 w-full">
+            <button onClick={() => garimpar()} disabled={!termos.length || ocupado} className="botao-pri h-11 w-full">
               {ocupado ? 'Garimpando no Mercado Livre…' : `Garimpar agora (${termos.length})`}
             </button>
             <p className="text-[11px] leading-relaxed text-apagado">Fica de fora o que saiu nos grupos nos últimos 10 minutos.</p>

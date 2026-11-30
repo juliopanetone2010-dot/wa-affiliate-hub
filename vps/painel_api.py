@@ -528,7 +528,26 @@ def fila():
             r['chave'] = chave_produto(r)
             r['nicho'] = nicho_de(r['nome'] or '')
             out.append(r)
-    out.sort(key=lambda r: r['ts'], reverse=True)
+    # 30/11 Julio: "na fila e ações coloca que horas vai sair os próximos". Mesma ordem do espelho (_postar_pendente):
+    # termos do topo (ar), grupos prioritários, o mais novo. Antes deles sai a fila do painel. Um por intervalo.
+    prio_painel = collections.Counter(p['funil'] for p in prioridade())
+    recentes = {p['link'] for p in todos_posts() if p['ts'] > agora() - 86400} | {p.get('url') for p in todos_posts() if p['ts'] > agora() - 86400}
+    for funil, cfg_arq in (('casa', 'robo-config.json'), ('mercado', 'robo-config-acai.json'), ('perfume', 'robo-config-perfume.json')):
+        c = ler_json(f'{WAHA}/{cfg_arq}', {}) or {}
+        passo = max(1.0, float(c.get('ESPELHO_INTERVALO_MIN') or 3)) * 60
+        topo, gprio = set(c.get('TOPO_TERMOS') or []), set(c.get('ESPELHO_PRIORIDADE_GRUPOS') or [])
+        ult = max((p['ts'] for p in todos_posts() if p['funil'] == funil), default=0)
+        prox = max(agora() + 60, ult + passo) + prio_painel.get(funil, 0) * passo
+        ini_h, fim_h = c.get('INICIO', '08:00'), c.get('FIM', '23:00')
+        meus = sorted([r for r in out if r['funil'] == funil and r['url'] not in recentes],
+                      key=lambda r: (r.get('termo') not in topo, r.get('grupo_origem') not in gprio, -r['ts']))
+        for k, r in enumerate(meus):
+            t = prox + k * passo
+            r['posicao'] = k + 1
+            r['previsao'] = datetime.fromtimestamp(t, BRT).strftime('%H:%M')
+            r['vence_antes'] = t > agora() + r['vence_min'] * 60
+            r['fora_janela'] = not (ini_h <= r['previsao'] < fim_h)
+    out.sort(key=lambda r: (r['funil'], r.get('posicao') or 9999))
     pb = ler_json(f'{WAHA}/promobit-fila.json', [])
     return {'espelho': out, 'promobit': pb if isinstance(pb, list) else pb.get('itens', [])}
 

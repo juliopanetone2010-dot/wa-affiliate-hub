@@ -13,7 +13,8 @@ const COR: Record<string, string> = {
 }
 
 export default async function Acoes() {
-  const [a, f] = await Promise.all([painelSeguro('acoes'), painelSeguro('favoritos')])
+  const [a, f, fl] = await Promise.all([painelSeguro('acoes'), painelSeguro('favoritos'), painelSeguro('fila')])
+  const proxEspelho = (fl.dados?.espelho || []).filter((x: any) => x.previsao).sort((x: any, y: any) => x.previsao.localeCompare(y.previsao)).slice(0, 8)
   const itens = a.dados?.itens || []
   const prio = a.dados?.prioridade || []
   const ritmo = Object.entries(a.dados?.ritmo || {})
@@ -81,6 +82,18 @@ export default async function Acoes() {
               </ul>
             </Secao>
           )}
+          <Secao titulo="Depois, saem do espelho" sub="Próximos da fila do espelho com o horário previsto" href="/fila">
+            {proxEspelho.length ? (
+              <ul className="divide-y divide-borda text-[13px]">
+                {proxEspelho.map((x: any, k: number) => (
+                  <li key={k} className="flex items-center gap-3 py-2">
+                    <span className="numero w-12 shrink-0 text-[15px]">{x.previsao}</span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.nome}</span><span className="text-[11px] text-apagado">{x.funil === 'mercado' ? 'Mercado' : x.funil === 'perfume' ? 'Perfume' : 'Casa'} · {x.loja}{x.vence_antes ? ' · vence antes da vez' : ''}</span></span>
+                  </li>
+                ))}
+              </ul>
+            ) : <Vazio texto="Fila do espelho vazia." />}
+          </Secao>
           <Secao titulo="Favoritos" sub="Produtos marcados com estrela">
             {favs.length ? (
               <ul className="divide-y divide-borda text-[13px]">
