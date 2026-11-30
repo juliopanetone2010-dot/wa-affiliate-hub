@@ -632,9 +632,14 @@ def _ler_votos(x):
                 except Exception:
                     continue
                 eid = str(v.get('enquete') or '')
-                if v.get('t', 0) < x['ts'] or not any(i and i in eid for i in ids):
+                if v.get('t', 0) < x['ts']:
                     continue
-                ultimo[(eid, v.get('quem'))] = v.get('opcoes') or []
+                nucleo = next((i for i in ids if i and i in eid), None)
+                if not nucleo:
+                    continue
+                # 30/11: o mesmo voto chega pelos dois números (31 e 41 estão nos grupos) com ids diferentes
+                # (true_/false_); conta pela enquete (núcleo do id) + pessoa, valendo o último voto dela
+                ultimo[(nucleo, v.get('quem'))] = v.get('opcoes') or []
     except FileNotFoundError:
         pass
     votos = collections.Counter()
