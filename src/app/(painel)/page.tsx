@@ -9,13 +9,16 @@ const PERIODOS: [string, string][] = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d
 const COMPARA: Record<string, string> = { hoje: 'vs ontem a esta hora', ontem: 'vs anteontem', '7d': 'vs 7 dias antes', '30d': 'vs 30 dias antes' }
 
 export default async function VisaoGeral({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
-  const periodo = (await searchParams).periodo || 'hoje'
+  const sp = await searchParams
+  const periodo = sp.periodo || 'hoje'
+  const grupo = sp.grupo || ''
+  const url = (o: Record<string, string>) => { const q = new URLSearchParams({ ...(periodo !== 'hoje' ? { periodo } : {}), ...(grupo ? { grupo } : {}), ...o }); [...q.entries()].forEach(([k, v]) => { if (!v || (k === 'periodo' && v === 'hoje')) q.delete(k) }); const t = q.toString(); return t ? `/?${t}` : '/' }
   const delta = (agora: number, antes: number | undefined, maiorMelhor = true) => {
     if (!antes) return undefined
     const v = Math.round(((agora - antes) / antes) * 100)
     return { texto: `${v > 0 ? '+' : ''}${v}% ${COMPARA[periodo] || ''}`, bom: v === 0 ? null : (v > 0) === maiorMelhor }
   }
-  const [r, s, rk, cx, ro] = await Promise.all([painelSeguro(`resumo?periodo=${periodo}`), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8')])
+  const [r, s, rk, cx, ro] = await Promise.all([painelSeguro(`resumo?periodo=${periodo}${grupo ? `&grupo=${encodeURIComponent(grupo)}` : ''}`), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8')])
   const d = r.dados
   // custo por entrada dos últimos 7 dias fechados (sem hoje, que ainda não fechou)
   const dias7 = (ro.dados?.serie || []).slice(0, -1)
@@ -48,7 +51,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     <>
       <Cabecalho ajuda="Resumo do dia. Cartões: membros somados dos grupos, ofertas postadas hoje (comparando com ontem até a mesma hora), entradas e saídas (pela contagem de membros) e evasão (saídas ÷ entradas). Alertas: o que precisa de você agora. Gráfico: ofertas por hora; buraco longo = robô parado ou fora do horário. Tabela: cada grupo nosso com membros, posts e evasão de 7 dias." titulo="Visão geral" sub={d ? `Atualizado ${d.agora} (Brasília) direto do VPS` : 'Grupos, posts e entradas'}>
         <nav aria-label="Período" className="flex rounded-full bg-white p-1 shadow-cartao">
-          {PERIODOS.map(([v, n]) => <Link key={v} href={v === 'hoje' ? '/' : `/?periodo=${v}`} className={`aba ${periodo === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
+          {PERIODOS.map(([v, n]) => <Link key={v} href={url({ periodo: v })} className={`aba ${periodo === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
         </nav>
         <a href="#alertas" aria-label={`Alertas: ${nAlertas}`} className="relative grid h-11 w-11 place-items-center rounded-xl border border-borda bg-white">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
@@ -57,11 +60,21 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         <Link href="/inteligencia" className="botao-pri h-11"><Icone nome="ia" />O que postar agora</Link>
       </Cabecalho>
       <Aviso erro={r.erro} />
+      {d?.todos_grupos?.length > 1 && (
+        <nav aria-label="Grupo" className="-mt-2 mb-5 flex gap-1.5 overflow-x-auto pb-1">
+          <Link href={url({ grupo: '' })} className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-medium ${!grupo ? 'border-noite bg-noite text-white' : 'border-borda bg-white text-apagado hover:text-tinta'}`}>Todos os grupos</Link>
+          {d.todos_grupos.map((g: any) => (
+            <Link key={g.id} href={url({ grupo: g.id })} className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-medium ${grupo === g.id ? 'border-noite bg-noite text-white' : 'border-borda bg-white text-apagado hover:text-tinta'}`}>
+              {g.nome.replace('Conferidos ', '').replace('Ofertas da ', '').replace(' | Conferidos', '')}
+            </Link>
+          ))}
+        </nav>
+      )}
       {d && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <Stat rotulo="Pessoas nos grupos" valor={num(d.membros_unicos ?? d.membros_total)} icone="pessoas"
-              detalhe={<span>{d.membros_unicos != null ? `sem contar admins e quem está em 2 grupos · ${num(d.membros_total)} somando` : `${d.grupos.length} grupos ativos`}</span>} />
+            <Stat rotulo={grupo ? 'Membros do grupo' : 'Pessoas nos grupos'} valor={num(d.membros_unicos ?? d.membros_total)} icone="pessoas"
+              detalhe={<span>{grupo ? (d.grupos[0]?.nome || '') : d.membros_unicos != null ? `sem contar admins e quem está em 2 grupos · ${num(d.membros_total)} somando` : `${d.grupos.length} grupos ativos`}</span>} />
             <Stat rotulo={`Ofertas postadas ${P}`} valor={num(d.posts_hoje)} icone="envio" tom="indigo"
               serie={d.posts_por_dia.map((x: any) => x.posts)}
               delta={delta(d.posts_hoje, d.ontem_ate_agora?.posts)} detalhe={<span>{d.posts_ultima_hora} na última hora</span>} />
@@ -71,7 +84,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
               delta={delta(d.saidas_hoje, d.ontem_ate_agora?.saidas, false)}
               detalhe={<span>evasão {evasaoHoje == null ? '—' : `${evasaoHoje}%`} das entradas</span>} />
             <StatEscuro rotulo="Custo por entrada (7 dias)" valor={custoEntrada == null ? '—' : brl(custoEntrada)}
-              detalhe={<span>{brl(gasto7)} em anúncio ÷ {ent7} entradas · meta abaixo de R$ 1,00</span>} />
+              detalhe={<span>{brl(gasto7)} em anúncio ÷ {ent7} entradas · meta abaixo de R$ 1,00{grupo ? ' · todos os grupos' : ''}</span>} />
           </div>
 
           <Secao className="mt-6 scroll-mt-6" id="alertas" titulo={`Alertas (${nAlertas})`} sub="O que precisa de você agora">

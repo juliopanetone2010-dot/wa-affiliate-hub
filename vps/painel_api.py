@@ -383,13 +383,14 @@ def resumo(q=None):
     ini, fim, cini, cfim = janela(periodo, t)
     hoje = inicio_do_dia_brt(t)
     ontem = hoje - 86400
-    posts = todos_posts()
+    gsel = (q or {}).get('grupo') or ''
+    posts = [p for p in todos_posts() if not gsel or gsel in p['grupos']]
     esp = todo_espelho()
     membros_atual = ler_json(f'{WAHA}/membros-por-grupo.json', {}) or {}
     grupos = grupos_nossos()
     fl_hoje, fl_ontem, fl_7d = fluxo_grupos(ini, fim), fluxo_grupos(ontem, hoje), fluxo_grupos(t - 7 * 86400)
     entradas = ENTRADAS.ler()
-    ent_anuncio_hoje = collections.Counter(e['grupo'] for e in entradas if ini <= e['ts'] < fim)
+    ent_anuncio_hoje = collections.Counter(e['grupo'] for e in entradas if ini <= e['ts'] < fim and (not gsel or e['grupo'] == gsel))
 
     lista = []
     vistos = set()
@@ -437,6 +438,9 @@ def resumo(q=None):
     for p in posts:
         if p['ts'] > ult.get(p['funil'], 0):
             ult[p['funil']] = p['ts']
+    todos_grupos = [{'id': x['id'], 'nome': x['nome'], 'funil': x['funil']} for x in lista]
+    if gsel:
+        lista = [x for x in lista if x['id'] == gsel]
     total = sum((x['membros'] or 0) for x in lista)
     fl_ont_ate = fluxo_grupos(cini, cfim)
     ids = {x['id'] for x in lista}
@@ -448,7 +452,8 @@ def resumo(q=None):
             'saidas': sum(v['saidas'] for g, v in fl_ont_ate.items() if g in ids),
         },
         'agora': ts_brt(t),
-        'membros_total': total, 'membros_unicos': membros_unicos(),
+        'membros_total': total, 'membros_unicos': None if gsel else membros_unicos(),
+        'grupo_sel': gsel, 'todos_grupos': todos_grupos,
         'posts_hoje': sum(1 for p in posts if ini <= p['ts'] < fim),
         'posts_ontem': sum(1 for p in posts if ontem <= p['ts'] < hoje),
         'posts_ultima_hora': sum(1 for p in posts if p['ts'] >= t - 3600),
