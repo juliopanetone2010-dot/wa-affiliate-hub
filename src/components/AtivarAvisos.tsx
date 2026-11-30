@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ativarAvisos, jaAtivado, linkChrome, suporteAvisos, type Suporte } from '@/lib/avisos'
+import { ativarAvisos, diagnostico, jaAtivado, linkChrome, suporteAvisos, type Suporte } from '@/lib/avisos'
 import Icone from './Icone'
 
 // Faixa no celular (e sino no topo) para ligar os avisos com um toque. Some quando o aparelho já recebe.
@@ -77,7 +77,7 @@ export default function AtivarAvisos({ modo = 'faixa' }: { modo?: 'faixa' | 'sin
               <a href={linkChrome()} className="mt-2 flex h-11 w-full items-center justify-center rounded-full bg-lima text-[15px] font-semibold text-noite">Abrir no Chrome</a>
             </div>
           ) : suporte === 'nao' ? (
-            <p className="mt-2 text-[12.5px] text-slate-200">Este navegador não aceita avisos. No Android, abra <b>dash.conferidos.com</b> no Chrome. No iPhone, no Safari, e adicione à Tela de Início (iOS 16.4 ou mais novo).</p>
+            <p className="mt-2 text-[12.5px] text-slate-200">Este navegador não aceita avisos. No Android, abra <b>dash.conferidos.com</b> no Chrome. No iPhone, no Safari, e adicione à Tela de Início (iOS 16.4 ou mais novo).<span className="mt-1 block font-mono text-[10.5px] text-slate-400">{diagnostico()}</span></p>
           ) : suporte === 'ios-instalar' ? <div className="text-slate-200">{iosPassos}</div> : (
             <button onClick={ligar} disabled={ocupado} className="mt-3 h-11 w-full rounded-full bg-lima text-[15px] font-semibold text-noite disabled:opacity-60">
               {ocupado ? 'Ativando…' : instalar ? 'Instalar o app e ativar avisos' : 'Ativar avisos'}

@@ -31,6 +31,18 @@ export function suporteAvisos(): Suporte {
   return 'ok'
 }
 
+/** Diagnóstico curto: o que este navegador não tem (para o Julio mandar no print) */
+export function diagnostico() {
+  if (typeof window === 'undefined') return ''
+  const falta = [!('serviceWorker' in navigator) && 'service worker', !('PushManager' in window) && 'push', !('Notification' in window) && 'notificação',
+    !window.isSecureContext && 'https'].filter(Boolean)
+  const ua = navigator.userAgent
+  const sis = (ua.match(/(iPhone OS [\d_]+|Android [\d.]+)/) || [''])[0].replace(/_/g, '.')
+  const nav = (ua.match(/(CriOS|Chrome|SamsungBrowser|MiuiBrowser|FBAN|Instagram|WhatsApp|Version\/[\d.]+ Mobile.*Safari)[^ ]*/) || [''])[0]
+  const app = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone ? 'app instalado' : 'navegador'
+  return `falta: ${falta.join(', ') || 'nada'} · ${sis || 'sistema ?'} · ${nav.slice(0, 30) || 'navegador ?'} · ${app}`
+}
+
 export function nomeAparelho() {
   const ua = navigator.userAgent
   if (/iphone/i.test(ua)) return 'iPhone'
