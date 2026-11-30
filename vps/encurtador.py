@@ -129,7 +129,7 @@ def _pedir(req, url_alvo, loja):
                 return {k: troca(v) for k, v in o.items()}
             if isinstance(o, list):
                 return [troca(v) for v in o]
-            if isinstance(o, str) and re.match(r'https?://[^ ]*mercadoli[bv]re\.com', o):
+            if isinstance(o, str) and re.match(r'https?://[^ ]*(mercadoli[bv]re\.com|meli\.la|mlb\.)', o):
                 return url_alvo
             return o
         corpo = json.dumps(troca(j))
@@ -142,8 +142,12 @@ def _pedir(req, url_alvo, loja):
             raise RuntimeError('cURL da Amazon sem o parâmetro da URL longa')
         q[chave] = [url_alvo]
         url = urllib.parse.urlunparse(pr._replace(query=urllib.parse.urlencode(q, doseq=True)))
+    # cabeçalho HTTP só aceita latin-1: caractere fora disso (copiado do Chrome) vai em %XX, como o navegador manda
+    def latin1(v):
+        return ''.join(ch if ord(ch) < 256 else urllib.parse.quote(ch) for ch in str(v))
+    headers = {latin1(k): latin1(v) for k, v in req['headers'].items()}
     r = urllib.request.Request(url, data=corpo.encode() if corpo else None, method=req.get('metodo', 'POST'),
-                               headers=req['headers'])
+                               headers=headers)
     with urllib.request.urlopen(r, timeout=20) as resp:
         return resp.read().decode('utf-8', 'replace')
 
