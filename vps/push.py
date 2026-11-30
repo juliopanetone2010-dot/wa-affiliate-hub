@@ -69,7 +69,8 @@ def enviar(tipo, titulo, texto, url='/'):
         try:
             webpush(subscription_info=s['assinatura'],
                     data=json.dumps({'title': titulo, 'body': texto, 'url': url, 'tag': tipo}, ensure_ascii=False),
-                    vapid_private_key=chave_vapid, vapid_claims={'sub': CONTATO}, ttl=3600)
+                    vapid_private_key=chave_vapid, vapid_claims={'sub': CONTATO}, ttl=3600,
+                    headers={'Urgency': 'high'})  # entrega na hora (não espera o celular acordar)
             s['ultimo_envio'] = time.strftime('%Y-%m-%d %H:%M')
             enviados += 1
             vivos.append(s)
