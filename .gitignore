@@ -8,3 +8,8 @@ build
 .prisma
 *.db
 .DS_Store
+.env.hetzner
+.vercel
+
+.vercel
+.env*

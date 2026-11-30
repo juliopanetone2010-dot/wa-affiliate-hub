@@ -2,17 +2,18 @@ import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
 
-const inter = Inter({ subsets: ['latin'] })
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 
 export const metadata: Metadata = {
-  title: 'WA Affiliate Hub — Monitore, espelhe e venda nos grupos WhatsApp',
-  description: 'Monitoramento de grupos, espelhamento de ofertas e links de afiliado (Mercado Livre e Amazon)',
+  title: 'Conferidos · Central dos grupos',
+  description: 'Painel dos grupos de ofertas do Conferidos',
+  robots: { index: false, follow: false },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
-      <body className={inter.className}>{children}</body>
+    <html lang="pt-BR" className={inter.variable}>
+      <body className="font-sans">{children}</body>
     </html>
   )
 }

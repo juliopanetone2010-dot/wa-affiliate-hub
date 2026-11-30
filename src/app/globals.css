@@ -3,14 +3,25 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --bg: 0 0% 98%;
-    --panel: 0 0% 100%;
-    --text: 220 10% 15%;
-    --muted: 220 10% 45%;
-    --accent: 210 90% 50%;
-  }
-  body { background: hsl(var(--bg)); color: hsl(var(--text)); }
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-fundo text-tinta; font-feature-settings: 'cv11', 'ss01'; }
+  .num { font-variant-numeric: tabular-nums; }
 }
 
-.panel { background: hsl(var(--panel)); border: 1px solid #e5e7eb; border-radius: 12px; }
+@layer components {
+  .cartao { @apply bg-painel rounded-2xl border border-borda shadow-cartao; }
+  .rotulo { @apply text-[11px] font-semibold uppercase tracking-[.08em] text-apagado; }
+  .titulo-sec { @apply text-[15px] font-semibold text-tinta; }
+  .pilula { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; }
+  .tabela { @apply w-full text-sm; }
+  .tabela th { @apply text-left font-medium text-apagado text-xs py-2.5 px-3 border-b border-borda whitespace-nowrap; }
+  .tabela td { @apply py-2.5 px-3 border-b border-borda align-middle; }
+  .tabela tr:last-child td { @apply border-b-0; }
+  .tabela tbody tr:hover td { @apply bg-fundo; }
+  .campo { @apply h-9 rounded-xl border border-borda bg-white px-3 text-sm outline-none focus:border-esmeralda; }
+  .botao { @apply inline-flex h-9 items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition active:scale-[.98] disabled:opacity-50; }
+  .botao-pri { @apply botao bg-esmeralda text-white hover:bg-esmeralda-escuro; }
+  .botao-sec { @apply botao border border-borda bg-white text-tinta hover:border-esmeralda hover:text-esmeralda-escuro; }
+  .aba { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-apagado hover:text-tinta; }
+  .aba-ativa { @apply bg-white text-tinta shadow-cartao; }
+}

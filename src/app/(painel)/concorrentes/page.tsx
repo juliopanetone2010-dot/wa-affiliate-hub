@@ -1,0 +1,83 @@
+import Link from 'next/link'
+import { painelSeguro } from '@/lib/painel'
+import { Aviso, Cabecalho, Funil, Secao, Vazio } from '@/components/ui'
+import BarraH from '@/components/BarraH'
+import { brl } from '@/lib/formato'
+
+const SIT: Record<string, string> = {
+  espelho: 'bg-esmeralda-fundo text-esmeralda-escuro', ignorado: 'bg-slate-100 text-slate-600', so_leitura: 'bg-slate-100 text-slate-600',
+  descartado: 'bg-rose-50 text-rose-700', erro: 'bg-rose-50 text-rose-700', amazon: 'bg-amber-50 text-amber-800',
+}
+
+export default async function Concorrentes({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const sp = await searchParams
+  const horas = sp.horas || '24'
+  const funil = sp.funil || ''
+  const { dados, erro } = await painelSeguro(`concorrentes?horas=${horas}${funil ? `&funil=${funil}` : ''}`)
+  const nichos = (dados?.nichos || []).filter(([n]: [string]) => n !== 'outros').slice(0, 10)
+
+  return (
+    <>
+      <Cabecalho titulo="Grupos concorrentes" sub={`O que os grupos espelhados postaram nas últimas ${horas} h e o que o nosso espelho fez com cada oferta`}>
+        <div className="flex rounded-xl bg-fundo p-1">
+          {['6', '24', '72'].map((h) => <Link key={h} href={`/concorrentes?horas=${h}&funil=${funil}`} className={`aba ${horas === h ? 'aba-ativa' : ''}`}>{h} h</Link>)}
+        </div>
+        <div className="flex rounded-xl bg-fundo p-1">
+          {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado']].map(([v, n]) => <Link key={v} href={`/concorrentes?horas=${horas}&funil=${v}`} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
+        </div>
+      </Cabecalho>
+      <Aviso erro={erro} />
+      {dados && (
+        <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
+          <div className="space-y-4">
+            {dados.grupos.length ? dados.grupos.map((g: any) => (
+              <details key={g.grupo} className="cartao group">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-6 gap-y-2 p-5">
+                  <div className="min-w-[220px] flex-1">
+                    <div className="font-semibold">{g.grupo}</div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <Funil f={g.funil} />
+                      {g.nichos.slice(0, 3).map(([n, q]: [string, number]) => <span key={n} className="pilula bg-fundo text-apagado">{n} · {q}</span>)}
+                    </div>
+                  </div>
+                  <div className="num text-right"><div className="text-lg font-bold">{g.msgs}</div><div className="text-[11px] text-apagado">ofertas · {g.por_hora}/h</div></div>
+                  <div className="num text-right"><div className="text-lg font-bold text-esmeralda-escuro">{g.aproveitamento_pct}%</div><div className="text-[11px] text-apagado">aproveitadas</div></div>
+                  <div className="text-right text-[11px] text-apagado">última<br />{g.ultima.slice(11)}</div>
+                </summary>
+                <div className="border-t border-borda px-5 py-3">
+                  <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
+                    {g.lojas.map(([l, q]: [string, number]) => <span key={l} className="pilula bg-fundo text-apagado">{l} {q}</span>)}
+                  </div>
+                  <ul className="divide-y divide-borda text-[13px]">
+                    {g.ultimas.map((o: any, i: number) => (
+                      <li key={i} className="flex items-center gap-3 py-2">
+                        <span className="w-11 shrink-0 text-[11px] text-apagado">{o.data.slice(11)}</span>
+                        <span className="min-w-0 flex-1 truncate">{o.nome || <i className="text-apagado">sem nome</i>}</span>
+                        <span className="num shrink-0 font-semibold">{o.por ? brl(o.por) : ''}</span>
+                        <span className={`pilula shrink-0 ${SIT[o.situacao] || 'bg-fundo text-apagado'}`} title={o.motivo}>{o.situacao}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </details>
+            )) : <Secao titulo="Sem leitura"><Vazio texto="Nenhuma mensagem de concorrente no período." /></Secao>}
+          </div>
+          <div className="space-y-6 xl:sticky xl:top-6 xl:self-start">
+            <Secao titulo="Nichos mais postados" sub={`${dados.total.toLocaleString('pt-BR')} ofertas lidas`}>
+              <BarraH itens={nichos.map(([n, q]: [string, number]) => ({ rotulo: n, valor: q }))} cor="#4f5bd5" />
+            </Secao>
+            <Secao titulo="Como ler" sub="Situação de cada oferta no espelho">
+              <ul className="space-y-1.5 text-xs text-apagado">
+                <li><b className="text-tinta">espelho</b>: entrou na nossa fila ou foi postada</li>
+                <li><b className="text-tinta">ignorado</b>: loja fora (Shopee etc.) ou sem link útil</li>
+                <li><b className="text-tinta">so_leitura</b>: grupo só observado (não espelha)</li>
+                <li><b className="text-tinta">amazon</b>: aguardando conferência de preço no Chrome</li>
+                <li><b className="text-tinta">descartado</b>: preço pior na loja ou desconto fraco</li>
+              </ul>
+            </Secao>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,865 @@
+#!/usr/bin/env python3
+"""API do painel (somente leitura sobre /root/waha).
+
+Lê os arquivos que os robôs já gravam e devolve JSON agregado para a dashboard na Vercel.
+Não escreve nada em /root/waha. As únicas gravações vão para /root/painel-dash
+(comissões importadas, gastos manuais, favoritos e pedidos de ação vindos da dash).
+
+Roda em 127.0.0.1:8787 (systemd: painel-api.service). Fica exposta só pelo proxy PHP
+https://grupo.conferidos.com/painel-api/ e exige o token de /root/painel-dash/.env.
+"""
+import collections
+import hmac
+import json
+import os
+import re
+import threading
+import time
+import unicodedata
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+WAHA = '/root/waha'
+DADOS = '/home/conferidos.com/dados'
+MEU = '/root/painel-dash'
+BRT = timezone(timedelta(hours=-3))
+PORTA = int(os.environ.get('PAINEL_PORTA', '8787'))
+
+
+def ler_env(caminho):
+    out = {}
+    try:
+        for linha in open(caminho, encoding='utf-8'):
+            linha = linha.strip()
+            if '=' in linha and not linha.startswith('#'):
+                k, v = linha.split('=', 1)
+                out[k.strip()] = v.strip().strip('"').strip("'")
+    except FileNotFoundError:
+        pass
+    return out
+
+
+TOKEN = ler_env(os.path.join(MEU, '.env')).get('PAINEL_API_TOKEN', '')
+
+
+def agora():
+    return time.time()
+
+
+def brt_para_ts(s):
+    """'2026-11-30 10:06:09' ou '2026-11-30 10:06' (hora de Brasília) -> epoch."""
+    if not s:
+        return 0
+    for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'):
+        try:
+            return datetime.strptime(s[:19], fmt).replace(tzinfo=BRT).timestamp()
+        except ValueError:
+            continue
+    return 0
+
+
+def ts_brt(ts):
+    return datetime.fromtimestamp(ts, BRT).strftime('%Y-%m-%d %H:%M')
+
+
+def inicio_do_dia_brt(ts=None):
+    d = datetime.fromtimestamp(ts or agora(), BRT)
+    return d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def sem_acento(s):
+    return ''.join(c for c in unicodedata.normalize('NFD', (s or '').lower()) if unicodedata.category(c) != 'Mn')
+
+
+# ---------------------------------------------------------------- leitura incremental de JSONL
+class Jsonl:
+    """Lê só o que foi acrescentado desde a última vez. Mantém os registros das últimas `janela_dias`."""
+
+    def __init__(self, caminho, conv, janela_dias=None):
+        self.caminho, self.conv, self.janela = caminho, conv, janela_dias
+        self.pos, self.ino, self.itens = 0, None, []
+        self.trava = threading.Lock()
+
+    def ler(self):
+        with self.trava:
+            try:
+                st = os.stat(self.caminho)
+            except FileNotFoundError:
+                return []
+            if st.st_ino != self.ino or st.st_size < self.pos:
+                self.pos, self.ino, self.itens = 0, st.st_ino, []
+            if st.st_size > self.pos:
+                with open(self.caminho, 'rb') as f:
+                    f.seek(self.pos)
+                    bloco = f.read()
+                fim = bloco.rfind(b'\n') + 1
+                self.pos += fim
+                for linha in bloco[:fim].splitlines():
+                    if not linha.strip():
+                        continue
+                    try:
+                        r = self.conv(json.loads(linha))
+                    except Exception:
+                        continue
+                    if r is not None:
+                        self.itens.append(r)
+                if self.janela:
+                    corte = agora() - self.janela * 86400
+                    if self.itens and self.itens[0].get('ts', 0) < corte:
+                        self.itens = [x for x in self.itens if x.get('ts', 0) >= corte]
+            return self.itens
+
+
+def ler_json(caminho, padrao=None):
+    try:
+        with open(caminho, encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return padrao
+
+
+def gravar_json(caminho, dados):
+    os.makedirs(MEU, exist_ok=True)
+    tmp = caminho + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(dados, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, caminho)
+
+
+# ---------------------------------------------------------------- grupos e nichos
+def grupos_nossos():
+    """[{id, nome, funil, numero, link}] de todos os grupos-ids*.json."""
+    out = []
+    for nome in sorted(os.listdir(WAHA)):
+        if nome.startswith('grupos-ids') and nome.endswith('.json'):
+            for g in ler_json(os.path.join(WAHA, nome), []) or []:
+                if g.get('id'):
+                    out.append({'id': g['id'], 'nome': g.get('nome', ''), 'funil': g.get('funil', ''),
+                                'numero': g.get('numero'), 'link': g.get('link', '')})
+    return out
+
+
+def nome_grupo(gid, cache={}):
+    if not cache or agora() - cache.get('_t', 0) > 300:
+        cache.clear()
+        cache.update({g['id']: g['nome'] for g in grupos_nossos()})
+        cache['_t'] = agora()
+    return cache.get(gid, gid)
+
+
+NICHOS = [
+    ('ar-condicionado', ['ar condicionado', 'ar-condicionado', 'split', 'inverter btu', 'btus']),
+    ('climatizacao', ['ventilador', 'circulador', 'climatizador', 'umidificador']),
+    ('air fryer', ['air fryer', 'fritadeira']),
+    ('tv e som', ['smart tv', 'televis', ' tv ', 'soundbar', 'caixa de som', 'fone']),
+    ('geladeira e freezer', ['geladeira', 'refrigerador', 'freezer', 'frigobar']),
+    ('lavanderia', ['lavadora', 'lava e seca', 'maquina de lavar', 'tanquinho', 'ferro de passar', 'ferro a vapor', 'sabao', 'lava roupas', 'amaciante']),
+    ('cozinha', ['panela', 'frigideira', 'micro-ondas', 'microondas', 'cafeteira', 'liquidificador', 'batedeira', 'mixer', 'forno', 'cooktop', 'fogao', 'faca', 'talher', 'pote', 'garrafa', 'chaleira', 'sanduicheira', 'processador', 'jarra', 'escorredor', 'assadeira', 'purificador', 'bebedouro']),
+    ('limpeza', ['aspirador', 'robo aspirador', 'mop', 'vassoura', 'detergente', 'desinfetante', 'limpa', 'lixeira', 'pano', 'esponja']),
+    ('casa e decoracao', ['organizador', 'toalha', 'lencol', 'edredom', 'travesseiro', 'cortina', 'tapete', 'colchao', 'cama', 'luminaria', 'decor', 'cabide', 'prateleira', 'sofa', 'cadeira', 'mesa']),
+    ('ferramentas', ['furadeira', 'parafusadeira', 'ferramenta', 'chave de', 'serra', 'trena', 'lavadora de alta', 'compressor', 'wap']),
+    ('celular e info', ['smartphone', 'celular', 'iphone', 'galaxy', 'notebook', 'tablet', 'monitor', 'mouse', 'teclado', 'ssd', 'carregador', 'smartwatch', 'fone bluetooth']),
+    ('games', ['ps5', 'playstation', 'xbox', 'nintendo', 'controle dualsense']),
+    ('mercado', ['cafe ', 'cerveja', 'chocolate', 'biscoito', 'leite', 'arroz', 'feijao', 'azeite', 'whey', 'creatina', 'refrigerante', 'vinho', 'achocolatado', 'fralda', 'papel higienico', 'shampoo', 'sabonete', 'desodorante', 'creme dental', 'racao', 'doces', 'bebida']),
+    ('beleza e perfume', ['perfume', 'colonia', 'maquiagem', 'batom', 'secador', 'chapinha', 'prancha', 'barbeador', 'creme', 'hidratante']),
+    ('moda', ['tenis', 'camiseta', 'camisa', 'cueca', 'calca', 'bermuda', 'vestido', 'sandalia', 'chinelo', 'bolsa', 'mochila', 'relogio', 'meia', 'jaqueta', 'moletom']),
+    ('bebe e pet', ['bebe', 'infantil', 'brinquedo', 'carrinho', 'pet', 'cachorro', 'gato']),
+]
+
+
+def nicho_de(nome):
+    n = ' ' + sem_acento(nome) + ' '
+    for nicho, chaves in NICHOS:
+        for c in chaves:
+            if c in n:
+                return nicho
+    return 'outros'
+
+
+def chave_produto(r):
+    """Identidade do produto entre fontes: MLB/ASIN quando houver, senão nome normalizado."""
+    for k in ('mlb', 'pid', 'asin'):
+        v = r.get(k)
+        if v:
+            return str(v).upper()
+    url = r.get('url_produto') or r.get('url') or ''
+    m = re.search(r'MLB-?(\d{6,})', url) or re.search(r'/dp/([A-Z0-9]{10})', url)
+    if m:
+        return ('MLB' + m.group(1)) if 'MLB' in m.group(0) else m.group(1)
+    palavras = re.findall(r'[a-z0-9]+', sem_acento(r.get('nome', '')))
+    return ' '.join(palavras[:6])
+
+
+# ---------------------------------------------------------------- fontes
+def conv_post(funil):
+    def f(x):
+        ts = brt_para_ts(x.get('data_brt'))
+        cupom = x.get('cupom')
+        if isinstance(cupom, dict):
+            cupom = cupom.get('valor') or cupom.get('tipo')
+        envios = x.get('envios') or []
+        grupos = sorted({e.get('grupo') for e in envios if e.get('grupo')}) or x.get('grupos') or []
+        if isinstance(grupos, int):
+            grupos = []
+        r = {
+            'ts': ts, 'data': (x.get('data_brt') or '')[:16], 'funil': funil,
+            'loja': x.get('loja', ''), 'fonte': x.get('fonte') or ('manual' if x.get('manual') else 'robô'),
+            'espelho': x.get('espelho') or '', 'termo': x.get('termo') or '', 'categoria': x.get('categoria') or '',
+            'nome': x.get('nome') or (x.get('texto') or '').split('\n')[0][:90],
+            'por': x.get('por'), 'de': x.get('de'), 'desconto': x.get('desconto_pct'), 'pix': x.get('pix'),
+            'cupom': cupom or '', 'foto': x.get('foto') or '', 'link': x.get('link') or '',
+            'url': x.get('url_produto') or '', 'afiliado': x.get('afiliado'), 'grupos': grupos,
+            'asin': x.get('asin'), 'pid': x.get('pid'),
+        }
+        r['chave'] = chave_produto(r)
+        r['nicho'] = nicho_de(r['nome'])
+        return r
+    return f
+
+
+def conv_espelho(funil):
+    def f(x):
+        ts = brt_para_ts(x.get('quando_brt'))
+        r = {'ts': ts, 'data': x.get('quando_brt', ''), 'funil': funil, 'grupo': x.get('grupo', ''),
+             'loja': x.get('loja') or x.get('dominio') or '', 'nome': x.get('nome', ''), 'por': x.get('por'),
+             'de': x.get('de'), 'cupom': x.get('cupom', ''), 'mlb': x.get('mlb'), 'asin': x.get('asin'),
+             'situacao': x.get('situacao', ''), 'motivo': x.get('motivo', ''), 'dominio': x.get('dominio', '')}
+        r['chave'] = chave_produto(r)
+        r['nicho'] = nicho_de(r['nome'])
+        return r
+    return f
+
+
+def conv_membros(x):
+    return {'ts': x.get('t', 0), 'grupo': x.get('grupo'), 'antes': x.get('antes', 0), 'agora': x.get('agora', 0)}
+
+
+def conv_entrada(x):
+    return {'ts': x.get('t', 0), 'grupo': x.get('grupo'), 'nome_grupo': x.get('nome_grupo', ''),
+            'funil': x.get('funil', ''), 'clique': x.get('ligado_a_clique'), 'campanha': x.get('utm_campaign') or '',
+            'anuncio': x.get('utm_content') or '', 'adset': x.get('utm_term') or '', 'lp': x.get('lp') or ''}
+
+
+POSTS = [Jsonl(f'{WAHA}/ofertas-postadas.jsonl', conv_post('casa')),
+         Jsonl(f'{WAHA}/ofertas-postadas-acai.jsonl', conv_post('mercado')),
+         Jsonl(f'{WAHA}/ofertas-postadas-perfume.jsonl', conv_post('perfume'))]
+ESPELHO = [Jsonl(f'{WAHA}/espelho-ofertas.jsonl', conv_espelho('casa'), janela_dias=10),
+           Jsonl(f'{WAHA}/espelho-ofertas-acai.jsonl', conv_espelho('mercado'), janela_dias=10),
+           Jsonl(f'{WAHA}/espelho-ofertas-perfume.jsonl', conv_espelho('perfume'), janela_dias=10)]
+MEMBROS = Jsonl(f'{WAHA}/membros.jsonl', conv_membros)
+ENTRADAS = Jsonl(f'{WAHA}/entradas-por-anuncio.jsonl', conv_entrada)
+
+
+def todos_posts():
+    out = []
+    for j in POSTS:
+        out.extend(j.ler())
+    return out
+
+
+def todo_espelho():
+    out = []
+    for j in ESPELHO:
+        out.extend(j.ler())
+    return out
+
+
+# ---------------------------------------------------------------- dados da dash (gravados aqui)
+def comissoes():
+    return ler_json(f'{MEU}/comissoes.json', {'linhas': [], 'importado': {}})
+
+
+def gastos_manuais():
+    return ler_json(f'{MEU}/gastos.json', {'dias': {}})
+
+
+def favoritos():
+    return ler_json(f'{MEU}/favoritos.json', {'itens': {}})
+
+
+def acoes():
+    out = []
+    try:
+        for linha in open(f'{MEU}/acoes.jsonl', encoding='utf-8'):
+            try:
+                out.append(json.loads(linha))
+            except Exception:
+                pass
+    except FileNotFoundError:
+        pass
+    return out
+
+
+# ---------------------------------------------------------------- agregações
+def serie_membros(dias=7):
+    corte = agora() - dias * 86400
+    por = collections.defaultdict(list)
+    for m in MEMBROS.ler():
+        if m['ts'] >= corte:
+            por[m['grupo']].append([int(m['ts']), m['agora']])
+    return {g: v for g, v in por.items()}
+
+
+def fluxo_grupos(desde, ate=None):
+    """Entradas e saídas por grupo a partir das variações de membros.jsonl."""
+    ate = ate or agora() + 1
+    out = collections.defaultdict(lambda: {'entradas': 0, 'saidas': 0})
+    for m in MEMBROS.ler():
+        if desde <= m['ts'] < ate:
+            d = m['agora'] - m['antes']
+            if d > 0:
+                out[m['grupo']]['entradas'] += d
+            elif d < 0:
+                out[m['grupo']]['saidas'] += -d
+    return out
+
+
+def resumo():
+    t = agora()
+    hoje = inicio_do_dia_brt(t)
+    ontem = hoje - 86400
+    posts = todos_posts()
+    esp = todo_espelho()
+    membros_atual = ler_json(f'{WAHA}/membros-por-grupo.json', {}) or {}
+    grupos = grupos_nossos()
+    fl_hoje, fl_ontem, fl_7d = fluxo_grupos(hoje), fluxo_grupos(ontem, hoje), fluxo_grupos(t - 7 * 86400)
+    entradas = ENTRADAS.ler()
+    ent_anuncio_hoje = collections.Counter(e['grupo'] for e in entradas if e['ts'] >= hoje)
+
+    lista = []
+    vistos = set()
+    for g in grupos:
+        gid = g['id']
+        if gid in vistos:
+            continue
+        vistos.add(gid)
+        atual = (membros_atual.get(gid) or {}).get('n')
+        if atual is None and not fl_7d.get(gid):
+            continue  # grupo antigo sem leitura recente
+        h, o, s = fl_hoje.get(gid, {}), fl_ontem.get(gid, {}), fl_7d.get(gid, {})
+        ph = sum(1 for p in posts if p['ts'] >= hoje and gid in p['grupos'])
+        lista.append({
+            'id': gid, 'nome': g['nome'], 'funil': g['funil'], 'membros': atual,
+            'entradas_hoje': h.get('entradas', 0), 'saidas_hoje': h.get('saidas', 0),
+            'entradas_ontem': o.get('entradas', 0), 'saidas_ontem': o.get('saidas', 0),
+            'entradas_7d': s.get('entradas', 0), 'saidas_7d': s.get('saidas', 0),
+            'evasao_7d_pct': round(100 * s.get('saidas', 0) / s['entradas'], 1) if s.get('entradas') else None,
+            'entradas_anuncio_hoje': ent_anuncio_hoje.get(gid, 0), 'posts_hoje': ph,
+        })
+
+    # posts por hora (últimas 24 h), por funil
+    horas = collections.OrderedDict()
+    base = int(t // 3600) * 3600
+    for i in range(23, -1, -1):
+        horas[base - i * 3600] = {'casa': 0, 'mercado': 0, 'perfume': 0}
+    for p in posts:
+        hb = int(p['ts'] // 3600) * 3600
+        if hb in horas:
+            horas[hb][p['funil']] = horas[hb].get(p['funil'], 0) + 1
+    serie_horas = [{'hora': datetime.fromtimestamp(h, BRT).strftime('%H:00'), **v} for h, v in horas.items()]
+
+    # posts por dia (14 dias)
+    dias = collections.OrderedDict()
+    for i in range(13, -1, -1):
+        dias[datetime.fromtimestamp(hoje - i * 86400, BRT).strftime('%Y-%m-%d')] = 0
+    for p in posts:
+        d = (p['data'] or '')[:10]
+        if d in dias:
+            dias[d] += 1
+
+    esp_hoje = collections.Counter(e['situacao'] for e in esp if e['ts'] >= hoje)
+    ult = {}
+    for p in posts:
+        if p['ts'] > ult.get(p['funil'], 0):
+            ult[p['funil']] = p['ts']
+    total = sum((x['membros'] or 0) for x in lista)
+    fl_ont_ate = fluxo_grupos(ontem, t - 86400)
+    ids = {x['id'] for x in lista}
+    return {
+        'ontem_ate_agora': {
+            'posts': sum(1 for p in posts if ontem <= p['ts'] < t - 86400),
+            'entradas': sum(v['entradas'] for g, v in fl_ont_ate.items() if g in ids),
+            'saidas': sum(v['saidas'] for g, v in fl_ont_ate.items() if g in ids),
+        },
+        'agora': ts_brt(t),
+        'membros_total': total,
+        'posts_hoje': sum(1 for p in posts if p['ts'] >= hoje),
+        'posts_ontem': sum(1 for p in posts if ontem <= p['ts'] < hoje),
+        'posts_ultima_hora': sum(1 for p in posts if p['ts'] >= t - 3600),
+        'ultimo_post': {k: ts_brt(v) for k, v in ult.items()},
+        'entradas_hoje': sum(x['entradas_hoje'] for x in lista),
+        'saidas_hoje': sum(x['saidas_hoje'] for x in lista),
+        'entradas_ontem': sum(x['entradas_ontem'] for x in lista),
+        'saidas_ontem': sum(x['saidas_ontem'] for x in lista),
+        'entradas_anuncio_hoje': sum(ent_anuncio_hoje.values()),
+        'grupos': lista,
+        'posts_por_hora': serie_horas,
+        'posts_por_dia': [{'dia': k[5:], 'posts': v} for k, v in dias.items()],
+        'espelho_hoje': dict(esp_hoje),
+        'concorrentes_lidos_hoje': sum(esp_hoje.values()),
+    }
+
+
+def lista_posts(q):
+    posts = todos_posts()
+    funil = q.get('funil')
+    busca = sem_acento(q.get('q', ''))
+    loja = q.get('loja')
+    nicho = q.get('nicho')
+    lim = min(int(q.get('limite', 120)), 500)
+    fav = favoritos()['itens']
+    out = []
+    for p in reversed(posts):
+        if funil and p['funil'] != funil:
+            continue
+        if loja and loja.lower() not in p['loja'].lower():
+            continue
+        if nicho and p['nicho'] != nicho:
+            continue
+        if busca and busca not in sem_acento(p['nome']):
+            continue
+        r = dict(p)
+        r['grupos_nomes'] = [nome_grupo(g) for g in p['grupos']]
+        r['favorito'] = p['chave'] in fav
+        out.append(r)
+        if len(out) >= lim:
+            break
+    return {'itens': out, 'total': len(posts)}
+
+
+def fila():
+    out = []
+    for arq, funil in (('espelho-postar.json', 'casa'), ('espelho-postar-acai.json', 'mercado'),
+                       ('espelho-postar-perfume.json', 'perfume')):
+        d = ler_json(f'{WAHA}/{arq}', {}) or {}
+        for i in d.get('itens', []):
+            dr = i.get('direto') or {}
+            r = {'funil': funil, 'loja': i.get('loja'), 'nome': i.get('nome') or dr.get('nome'),
+                 'por': i.get('por') or dr.get('por'), 'por_post': i.get('por_post'), 'de': i.get('de') or dr.get('de'),
+                 'cupom': i.get('cupom'), 'grupo_origem': i.get('grupo'), 'termo': i.get('termo'),
+                 'url': i.get('url'), 'foto': dr.get('foto', ''), 'pid': i.get('pid'), 'asin': i.get('asin'),
+                 'desde': ts_brt(i.get('ts', 0)) if i.get('ts') else '', 'ts': i.get('ts', 0)}
+            r['chave'] = chave_produto(r)
+            r['nicho'] = nicho_de(r['nome'] or '')
+            out.append(r)
+    out.sort(key=lambda r: r['ts'], reverse=True)
+    pb = ler_json(f'{WAHA}/promobit-fila.json', [])
+    return {'espelho': out, 'promobit': pb if isinstance(pb, list) else pb.get('itens', [])}
+
+
+def concorrentes(q):
+    horas = float(q.get('horas', 24))
+    funil = q.get('funil')
+    corte = agora() - horas * 3600
+    esp = [e for e in todo_espelho() if e['ts'] >= corte and (not funil or e['funil'] == funil)]
+    por = collections.defaultdict(lambda: {'msgs': 0, 'situacoes': collections.Counter(), 'nichos': collections.Counter(),
+                                           'lojas': collections.Counter(), 'ultimas': [], 'ultima': 0, 'funil': ''})
+    for e in esp:
+        g = por[e['grupo']]
+        g['msgs'] += 1
+        g['funil'] = e['funil']
+        g['situacoes'][e['situacao']] += 1
+        if e['nome']:
+            g['nichos'][e['nicho']] += 1
+        g['lojas'][(e['loja'] or e['dominio'] or '?')[:24]] += 1
+        g['ultima'] = max(g['ultima'], e['ts'])
+        g['ultimas'].append(e)
+    grupos = []
+    for nome, g in por.items():
+        ult = sorted(g['ultimas'], key=lambda e: e['ts'], reverse=True)[:8]
+        aproveitado = g['situacoes'].get('espelho', 0)
+        grupos.append({
+            'grupo': nome, 'funil': g['funil'], 'msgs': g['msgs'], 'por_hora': round(g['msgs'] / max(horas, 1), 1),
+            'aproveitadas': aproveitado, 'aproveitamento_pct': round(100 * aproveitado / g['msgs'], 1) if g['msgs'] else 0,
+            'nichos': g['nichos'].most_common(5), 'lojas': g['lojas'].most_common(4),
+            'situacoes': dict(g['situacoes']), 'ultima': ts_brt(g['ultima']),
+            'ultimas': [{'data': e['data'], 'nome': e['nome'], 'por': e['por'], 'de': e['de'], 'loja': e['loja'],
+                         'situacao': e['situacao'], 'motivo': e['motivo'], 'nicho': e['nicho']} for e in ult],
+        })
+    grupos.sort(key=lambda g: g['msgs'], reverse=True)
+    nichos = collections.Counter(e['nicho'] for e in esp if e['nome'])
+    return {'horas': horas, 'grupos': grupos, 'nichos': nichos.most_common(),
+            'total': len(esp)}
+
+
+def em_alta(horas=6, minimo=2, funil=None):
+    """Produtos que vários concorrentes postaram nas últimas horas (sinal de que vende)."""
+    corte = agora() - horas * 3600
+    por = {}
+    for e in todo_espelho():
+        if e['ts'] < corte or not e['nome'] or (funil and e['funil'] != funil):
+            continue
+        p = por.setdefault(e['chave'], {'chave': e['chave'], 'nome': e['nome'], 'grupos': set(), 'menor': None,
+                                        'loja': e['loja'], 'nicho': e['nicho'], 'ultima': 0, 'mlb': e['mlb'],
+                                        'asin': e['asin'], 'funil': e['funil'], 'situacoes': collections.Counter()})
+        p['grupos'].add(e['grupo'])
+        p['situacoes'][e['situacao']] += 1
+        p['mlb'] = p['mlb'] or e['mlb']
+        p['asin'] = p['asin'] or e['asin']
+        if e['loja'] in ('Mercado Livre', 'Amazon'):
+            p['loja'] = e['loja']
+        if e['por'] and (p['menor'] is None or e['por'] < p['menor']):
+            p['menor'] = e['por']
+        p['ultima'] = max(p['ultima'], e['ts'])
+    nossos = {}
+    for p in todos_posts():
+        nossos[p['chave']] = max(nossos.get(p['chave'], 0), p['ts'])
+    out = []
+    for p in por.values():
+        if len(p['grupos']) < minimo:
+            continue
+        ult_nosso = nossos.get(p['chave'])
+        out.append({**{k: v for k, v in p.items() if k not in ('grupos', 'situacoes')},
+                    'n_grupos': len(p['grupos']), 'grupos': sorted(p['grupos'])[:8], 'ultima': ts_brt(p['ultima']),
+                    'situacoes': dict(p['situacoes']),
+                    'nosso_ultimo': ts_brt(ult_nosso) if ult_nosso else None,
+                    'postamos_48h': bool(ult_nosso and ult_nosso > agora() - 48 * 3600)})
+    out.sort(key=lambda p: (p['n_grupos'], p['ultima']), reverse=True)
+    return out
+
+
+def _comissao_por_chave():
+    c = comissoes()
+    por_chave = collections.defaultdict(lambda: {'vendas': 0, 'comissao': 0.0, 'cliques': 0, 'nome': ''})
+    for l in c.get('linhas', []):
+        k = (l.get('chave') or '').upper() or ' '.join(re.findall(r'[a-z0-9]+', sem_acento(l.get('produto', ''))[:6]))
+        x = por_chave[k]
+        x['vendas'] += int(l.get('vendas') or 0)
+        x['comissao'] += float(l.get('comissao') or 0)
+        x['cliques'] += int(l.get('cliques') or 0)
+        x['nome'] = x['nome'] or l.get('produto', '')
+        x['loja'] = l.get('fonte', '')
+    return por_chave
+
+
+def ranking(q):
+    """Cruza posts, concorrentes e comissões importadas. Score simples e explicável."""
+    dias = float(q.get('dias', 7))
+    corte = agora() - dias * 86400
+    posts = [p for p in todos_posts() if p['ts'] >= corte]
+    esp = [e for e in todo_espelho() if e['ts'] >= corte and e['nome']]
+    com = _comissao_por_chave()
+
+    n = collections.defaultdict(lambda: {'posts': 0, 'concorrentes': 0, 'grupos_conc': set(), 'comissao': 0.0,
+                                         'vendas': 0, 'ultimo_nosso': 0})
+    for p in posts:
+        n[p['nicho']]['posts'] += 1
+        n[p['nicho']]['ultimo_nosso'] = max(n[p['nicho']]['ultimo_nosso'], p['ts'])
+    for e in esp:
+        n[e['nicho']]['concorrentes'] += 1
+        n[e['nicho']]['grupos_conc'].add(e['grupo'])
+    for k, c in com.items():
+        nn = nicho_de(c['nome'])
+        n[nn]['comissao'] += c['comissao']
+        n[nn]['vendas'] += c['vendas']
+    tot_conc = sum(x['concorrentes'] for x in n.values()) or 1
+    tot_posts = sum(x['posts'] for x in n.values()) or 1
+    tot_com = sum(x['comissao'] for x in n.values())
+    nichos = []
+    for nome, x in n.items():
+        share_conc = x['concorrentes'] / tot_conc
+        share_nosso = x['posts'] / tot_posts
+        com_por_post = x['comissao'] / x['posts'] if x['posts'] else 0
+        # demanda dos concorrentes acima do nosso peso = espaço para postar mais
+        gap = share_conc - share_nosso
+        score = 50 * share_conc + 30 * max(gap, 0) / max(share_conc, 0.01) * share_conc + (
+            20 * (x['comissao'] / tot_com) if tot_com else 0)
+        nichos.append({'nicho': nome, 'posts': x['posts'], 'concorrentes': x['concorrentes'],
+                       'grupos_concorrentes': len(x['grupos_conc']), 'share_concorrentes_pct': round(100 * share_conc, 1),
+                       'share_nosso_pct': round(100 * share_nosso, 1), 'comissao': round(x['comissao'], 2),
+                       'vendas': x['vendas'], 'comissao_por_post': round(com_por_post, 2),
+                       'ultimo_nosso': ts_brt(x['ultimo_nosso']) if x['ultimo_nosso'] else None,
+                       'score': round(score * 100, 1)})
+    nichos.sort(key=lambda x: x['score'], reverse=True)
+
+    # produtos que já deram comissão
+    prods = []
+    posts_por_chave = collections.Counter(p['chave'] for p in posts)
+    for k, c in com.items():
+        prods.append({'chave': k, 'nome': c['nome'], 'vendas': c['vendas'], 'comissao': round(c['comissao'], 2),
+                      'cliques': c['cliques'], 'loja': c.get('loja'), 'posts': posts_por_chave.get(k, 0),
+                      'nicho': nicho_de(c['nome'])})
+    prods.sort(key=lambda x: x['comissao'], reverse=True)
+
+    # sugestões: em alta nos concorrentes, não postado por nós em 48 h; peso extra se o nicho já vende
+    peso_nicho = {x['nicho']: x['score'] for x in nichos}
+    sugestoes = []
+    for p in em_alta(horas=float(q.get('horas', 6)), minimo=2):
+        if p['postamos_48h']:
+            continue
+        # só o que dá para afiliar (ML e Amazon); Shopee e lojas avulsas ficam de fora
+        if not (p.get('mlb') or p.get('asin') or any(k in (p.get('loja') or '').lower() for k in ('mercado', 'amazon'))):
+            continue
+        motivo = [f"{p['n_grupos']} concorrentes postaram nas últimas horas"]
+        bonus = 0
+        if p['chave'] in com:
+            bonus += 40
+            motivo.append(f"já vendeu {com[p['chave']]['vendas']}x com a gente")
+        if p['nicho'] == 'ar-condicionado':
+            bonus += 25
+            motivo.append('ar-condicionado é o que mais vende')
+        if p['situacoes'].get('ignorado') or p['situacoes'].get('so_leitura'):
+            motivo.append('o espelho não pegou (loja fora ou só leitura)')
+        sugestoes.append({**p, 'score': round(p['n_grupos'] * 10 + peso_nicho.get(p['nicho'], 0) / 10 + bonus, 1),
+                          'motivo': '; '.join(motivo)})
+    sugestoes.sort(key=lambda x: x['score'], reverse=True)
+
+    # horários: posts por hora do dia x entradas por hora do dia (quando o grupo está mais vivo)
+    h_posts = collections.Counter(datetime.fromtimestamp(p['ts'], BRT).hour for p in posts)
+    h_ent = collections.Counter()
+    for m in MEMBROS.ler():
+        if m['ts'] >= corte and m['agora'] > m['antes']:
+            h_ent[datetime.fromtimestamp(m['ts'], BRT).hour] += m['agora'] - m['antes']
+    h_conc = collections.Counter(datetime.fromtimestamp(e['ts'], BRT).hour for e in esp)
+    horas = [{'hora': f'{h:02d}h', 'nossos': h_posts.get(h, 0), 'concorrentes': h_conc.get(h, 0),
+              'entradas': h_ent.get(h, 0)} for h in range(24)]
+
+    return {'dias': dias, 'nichos': nichos, 'produtos_comissao': prods[:50], 'sugestoes': sugestoes[:30],
+            'horas': horas, 'comissoes_importadas': comissoes().get('importado', {})}
+
+
+def anuncios():
+    ret = ler_json(f'{WAHA}/retencao-anuncios.json', {}) or {}
+    entradas = ENTRADAS.ler()
+    hoje = inicio_do_dia_brt()
+    por = collections.defaultdict(lambda: {'hoje': 0, 'ontem': 0, '7d': 0, 'campanha': '', 'funil': '', 'grupo': ''})
+    for e in entradas:
+        k = e['anuncio'] or '(sem anúncio)'
+        x = por[k]
+        x['campanha'] = e['campanha'] or x['campanha']
+        x['funil'] = e['funil'] or x['funil']
+        x['grupo'] = e['nome_grupo'] or x['grupo']
+        if e['ts'] >= hoje:
+            x['hoje'] += 1
+        elif e['ts'] >= hoje - 86400:
+            x['ontem'] += 1
+        if e['ts'] >= hoje - 6 * 86400:
+            x['7d'] += 1
+    lista = []
+    for k, x in por.items():
+        r = (ret.get('anuncios') or {}).get(k, {})
+        lista.append({'anuncio': k, **x, 'entradas_total': r.get('entradas'),
+                      'retencao_1d_pct': r.get('retencao_1d_pct'), 'retencao_7d_pct': r.get('retencao_7d_pct')})
+    lista.sort(key=lambda x: (x['7d'], x['hoje']), reverse=True)
+    dias = collections.OrderedDict()
+    for i in range(13, -1, -1):
+        dias[datetime.fromtimestamp(hoje - i * 86400, BRT).strftime('%Y-%m-%d')] = 0
+    for e in entradas:
+        d = datetime.fromtimestamp(e['ts'], BRT).strftime('%Y-%m-%d')
+        if d in dias:
+            dias[d] += 1
+    return {'anuncios': lista, 'entradas_por_dia': [{'dia': k, 'entradas': v} for k, v in dias.items()],
+            'retencao_atualizada': ts_brt(ret.get('atualizado', 0)) if ret.get('atualizado') else None}
+
+
+def roi(q):
+    dias = int(q.get('dias', 30))
+    hoje = inicio_do_dia_brt()
+    c = comissoes()
+    g = gastos_manuais()['dias']
+    serie = collections.OrderedDict()
+    for i in range(dias - 1, -1, -1):
+        d = datetime.fromtimestamp(hoje - i * 86400, BRT).strftime('%Y-%m-%d')
+        serie[d] = {'dia': d, 'comissao_ml': 0.0, 'comissao_amazon': 0.0, 'gasto_manual': float(g.get(d, 0) or 0),
+                    'entradas': 0}
+    for l in c.get('linhas', []):
+        d = (l.get('data') or '')[:10]
+        if d in serie:
+            serie[d]['comissao_amazon' if l.get('fonte') == 'amazon' else 'comissao_ml'] += float(l.get('comissao') or 0)
+    for e in ENTRADAS.ler():
+        d = datetime.fromtimestamp(e['ts'], BRT).strftime('%Y-%m-%d')
+        if d in serie:
+            serie[d]['entradas'] += 1
+    for v in serie.values():
+        v['comissao_ml'] = round(v['comissao_ml'], 2)
+        v['comissao_amazon'] = round(v['comissao_amazon'], 2)
+    return {'serie': list(serie.values()), 'importado': c.get('importado', {})}
+
+
+def saude():
+    arquivos = {}
+    for nome in ('ofertas-postadas.jsonl', 'ofertas-postadas-acai.jsonl', 'espelho-ofertas.jsonl',
+                 'espelho-ofertas-acai.jsonl', 'membros.jsonl', 'entradas-por-anuncio.jsonl', 'grupos.log',
+                 'robo-config.json', 'espelho-postar.json'):
+        try:
+            m = os.stat(f'{WAHA}/{nome}').st_mtime
+            arquivos[nome] = {'mtime': ts_brt(m), 'min_atras': round((agora() - m) / 60, 1)}
+        except FileNotFoundError:
+            arquivos[nome] = None
+    sessoes = []
+    try:
+        chave = ler_env(f'{WAHA}/.env').get('WAHA_API_KEY', '')
+        req = urllib.request.Request('http://127.0.0.1:3010/api/sessions', headers={'X-Api-Key': chave})
+        for s in json.load(urllib.request.urlopen(req, timeout=5)):
+            me = s.get('me') or {}
+            sessoes.append({'nome': s.get('name'), 'status': s.get('status'),
+                            'numero': (me.get('id') or '').split('@')[0][-4:]})
+    except Exception as e:
+        sessoes.append({'nome': 'waha', 'status': f'erro: {type(e).__name__}'})
+    flags = {f: os.path.exists(f'{WAHA}/{f}') for f in ('.amazon-recusou', '.ml-429', '.ml-429-acai', '.ml-busca-pausa')}
+    return {'agora': ts_brt(agora()), 'arquivos': arquivos, 'sessoes': sessoes, 'pausas': flags}
+
+
+def config():
+    out = {}
+    for arq, funil in (('robo-config.json', 'casa'), ('robo-config-acai.json', 'mercado'),
+                       ('robo-config-perfume.json', 'perfume')):
+        d = ler_json(f'{WAHA}/{arq}', {}) or {}
+        out[funil] = {
+            'intervalo_min': round((d.get('INTERVALO_MIN') or 0) / 60, 1), 'inicio': d.get('INICIO'), 'fim': d.get('FIM'),
+            'desconto_min': d.get('DESCONTO_MIN'), 'preco_min': d.get('PRECO_MIN'),
+            'nao_repetir_dias': d.get('NAO_REPETIR_DIAS'), 'min_membros_postar': d.get('MIN_MEMBROS_POSTAR'),
+            'tag_amazon': d.get('TAG_AMAZON'), 'formato': d.get('FORMATO_ENVIO'),
+            'termos': [b.get('termo') for b in d.get('BUSCAS', []) if b.get('termo')],
+            'prioridade': d.get('PRIORIDADE_TERMOS') or d.get('PRIORIDADE_ANUNCIOS') or [],
+            'max_por_dia': d.get('MAX_POR_DIA') or {},
+            'notas': {k: v for k, v in d.items() if k.startswith('_') and isinstance(v, str)},
+        }
+    return out
+
+
+def log(q):
+    n = min(int(q.get('n', 200)), 1000)
+    filtro = sem_acento(q.get('filtro', ''))
+    tam = 600_000
+    with open(f'{WAHA}/grupos.log', 'rb') as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - tam))
+        linhas = f.read().decode('utf-8', 'replace').splitlines()[1:]
+    if filtro:
+        linhas = [l for l in linhas if filtro in sem_acento(l)]
+    return {'linhas': [l[:400] for l in linhas[-n:]][::-1]}
+
+
+# ---------------------------------------------------------------- escrita (só em /root/painel-dash)
+ACOES_VALIDAS = {'postar_agora', 'enviar_fila', 'turbo', 'desacelerar', 'inicio_fila', 'clonar', 'mudar_grupo',
+                 'excluir', 'status_grupos', 'buscar_fotos'}
+
+
+def post_acao(corpo):
+    acao = corpo.get('acao')
+    if acao not in ACOES_VALIDAS:
+        return 400, {'erro': 'ação desconhecida'}
+    reg = {'id': f'{int(agora() * 1000)}', 'quando': ts_brt(agora()), 'acao': acao,
+           'itens': corpo.get('itens', [])[:50], 'grupos': corpo.get('grupos', [])[:20],
+           'nota': str(corpo.get('nota', ''))[:300], 'status': 'pendente'}
+    os.makedirs(MEU, exist_ok=True)
+    with open(f'{MEU}/acoes.jsonl', 'a', encoding='utf-8') as f:
+        f.write(json.dumps(reg, ensure_ascii=False) + '\n')
+    return 200, {'ok': True, 'acao': reg}
+
+
+def post_favorito(corpo):
+    fav = favoritos()
+    ch = corpo.get('chave')
+    if not ch:
+        return 400, {'erro': 'sem chave'}
+    if ch in fav['itens']:
+        del fav['itens'][ch]
+        estado = False
+    else:
+        fav['itens'][ch] = {'nome': corpo.get('nome', ''), 'quando': ts_brt(agora())}
+        estado = True
+    gravar_json(f'{MEU}/favoritos.json', fav)
+    return 200, {'ok': True, 'favorito': estado}
+
+
+def post_comissoes(corpo):
+    fonte = corpo.get('fonte')
+    if fonte not in ('ml', 'amazon'):
+        return 400, {'erro': 'fonte deve ser ml ou amazon'}
+    linhas = corpo.get('linhas') or []
+    c = comissoes()
+    # substitui as linhas da mesma fonte no intervalo de datas importado
+    datas = {(l.get('data') or '')[:10] for l in linhas}
+    c['linhas'] = [l for l in c['linhas'] if not (l.get('fonte') == fonte and (l.get('data') or '')[:10] in datas)]
+    for l in linhas[:20000]:
+        c['linhas'].append({'fonte': fonte, 'data': (l.get('data') or '')[:10], 'produto': str(l.get('produto', ''))[:200],
+                            'chave': str(l.get('chave') or '')[:40], 'vendas': int(l.get('vendas') or 0),
+                            'comissao': float(l.get('comissao') or 0), 'cliques': int(l.get('cliques') or 0)})
+    c.setdefault('importado', {})[fonte] = {'quando': ts_brt(agora()), 'linhas': len(linhas),
+                                            'de': min(datas) if datas else None, 'ate': max(datas) if datas else None}
+    gravar_json(f'{MEU}/comissoes.json', c)
+    return 200, {'ok': True, 'linhas': len(linhas)}
+
+
+def post_gasto(corpo):
+    g = gastos_manuais()
+    d = (corpo.get('dia') or '')[:10]
+    if not re.match(r'\d{4}-\d{2}-\d{2}$', d):
+        return 400, {'erro': 'dia inválido'}
+    g['dias'][d] = float(corpo.get('valor') or 0)
+    gravar_json(f'{MEU}/gastos.json', g)
+    return 200, {'ok': True}
+
+
+ROTAS_GET = {
+    '/saude': lambda q: saude(), '/resumo': lambda q: resumo(), '/posts': lista_posts, '/fila': lambda q: fila(),
+    '/concorrentes': concorrentes, '/em-alta': lambda q: {'itens': em_alta(float(q.get('horas', 6)), int(q.get('minimo', 2)), q.get('funil'))[:80]},
+    '/ranking': ranking, '/anuncios': lambda q: anuncios(), '/roi': roi, '/config': lambda q: config(),
+    '/membros': lambda q: {'series': serie_membros(int(q.get('dias', 7))), 'grupos': grupos_nossos()},
+    '/log': log, '/acoes': lambda q: {'itens': acoes()[-200:][::-1]}, '/favoritos': lambda q: favoritos(),
+}
+ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto}
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = 'painel-api'
+
+    def log_message(self, *a):
+        pass
+
+    def _ok_token(self):
+        rec = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+        return bool(TOKEN) and hmac.compare_digest(rec, TOKEN)
+
+    def _resp(self, cod, dados):
+        b = json.dumps(dados, ensure_ascii=False, default=str).encode()
+        self.send_response(cod)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == '/ping':
+            return self._resp(200, {'ok': True})
+        if not self._ok_token():
+            return self._resp(401, {'erro': 'token'})
+        f = ROTAS_GET.get(u.path)
+        if not f:
+            return self._resp(404, {'erro': 'rota'})
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            self._resp(200, f(q))
+        except Exception as e:
+            self._resp(500, {'erro': f'{type(e).__name__}: {e}'})
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        if not self._ok_token():
+            return self._resp(401, {'erro': 'token'})
+        f = ROTAS_POST.get(u.path)
+        if not f:
+            return self._resp(404, {'erro': 'rota'})
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 8_000_000:
+            return self._resp(413, {'erro': 'grande demais'})
+        try:
+            corpo = json.loads(self.rfile.read(n) or b'{}')
+            cod, d = f(corpo)
+            self._resp(cod, d)
+        except Exception as e:
+            self._resp(500, {'erro': f'{type(e).__name__}: {e}'})
+
+
+if __name__ == '__main__':
+    if not TOKEN:
+        raise SystemExit('falta PAINEL_API_TOKEN em /root/painel-dash/.env')
+    # aquece os caches antes de atender
+    todos_posts(); todo_espelho(); MEMBROS.ler(); ENTRADAS.ler()
+    ThreadingHTTPServer(('127.0.0.1', PORTA), H).serve_forever()
