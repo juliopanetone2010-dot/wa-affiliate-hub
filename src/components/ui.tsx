@@ -6,7 +6,7 @@ export function Cabecalho({ titulo, sub, children, ajuda }: { titulo: string; su
     <header className="mb-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-bold tracking-tight">{titulo}</h1>
+          <h1 className="numero text-[30px]">{titulo}</h1>
           {sub && <p className="mt-1 text-sm text-apagado">{sub}</p>}
         </div>
         {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
@@ -55,9 +55,9 @@ function Sparkline({ valores, cor }: { valores: number[]; cor: string }) {
 
 export function StatEscuro({ rotulo, valor, detalhe }: { rotulo: string; valor: React.ReactNode; detalhe: React.ReactNode }) {
   return (
-    <div className="rounded-2xl bg-tinta p-5 text-white shadow-cartao">
-      <span className="text-[13px] font-medium text-slate-400">{rotulo}</span>
-      <div className="num mt-3 text-[28px] font-bold leading-none tracking-tight">{valor}</div>
+    <div className="rounded-[26px] bg-noite p-5 text-white shadow-cartao">
+      <div className="flex items-center justify-between"><span className="text-[13px] font-medium text-slate-400">{rotulo}</span><span className="h-2 w-2 rounded-full bg-lima" /></div>
+      <div className="num numero mt-3 whitespace-nowrap text-[clamp(24px,2.3vw,34px)] leading-none text-white">{valor}</div>
       <div className="mt-3 text-xs text-slate-400">{detalhe}</div>
     </div>
   )
@@ -79,7 +79,7 @@ export function Stat({ rotulo, valor, icone, detalhe, tom = 'esmeralda', delta, 
         <span className="text-[13px] font-medium text-apagado">{rotulo}</span>
         <span className={`grid h-9 w-9 place-items-center rounded-xl ${cores}`}><Icone nome={icone} className="h-[18px] w-[18px]" /></span>
       </div>
-      <div className="num mt-3 text-[28px] font-bold leading-none tracking-tight">{valor}</div>
+      <div className="num numero mt-3 whitespace-nowrap text-[clamp(24px,2.3vw,34px)] leading-none">{valor}</div>
       {serie && <Sparkline valores={serie} cor={{ esmeralda: '#0f9f73', indigo: '#4f5bd5', ambar: '#d4891c', rosa: '#be4b8f' }[tom]} />}
       <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-apagado">
         {delta && (

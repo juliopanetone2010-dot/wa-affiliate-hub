@@ -23,6 +23,7 @@ export const MENU = [
   { titulo: 'Sistema', itens: [
     { href: '/numeros', nome: 'Números WhatsApp', curto: 'Números', icone: 'pessoas' },
     { href: '/conexoes', nome: 'Conexões', curto: 'Conexões', icone: 'link' },
+    { href: '/notificacoes', nome: 'Notificações', curto: 'Avisos', icone: 'alerta' },
     { href: '/sistema', nome: 'Saúde e log', curto: 'Sistema', icone: 'sistema' },
   ] },
 ]

@@ -20,10 +20,10 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
   return (
     <>
       <Cabecalho ajuda="Os grupos de concorrentes que o espelho lê. Para cada um: quantas ofertas postou no período, por hora, quanto aproveitamos (entrou na nossa fila), os nichos e as lojas. Clique no grupo para ver as últimas ofertas e o que o espelho fez com cada uma." titulo="Grupos concorrentes" sub={`O que os grupos espelhados postaram nas últimas ${horas} h e o que o nosso espelho fez com cada oferta`}>
-        <div className="flex rounded-xl bg-fundo p-1">
+        <div className="flex rounded-full bg-white p-1 shadow-cartao">
           {['6', '24', '72'].map((h) => <Link key={h} href={`/concorrentes?horas=${h}&funil=${funil}`} className={`aba ${horas === h ? 'aba-ativa' : ''}`}>{h} h</Link>)}
         </div>
-        <div className="flex rounded-xl bg-fundo p-1">
+        <div className="flex rounded-full bg-white p-1 shadow-cartao">
           {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado'], ['perfume', 'Perfume']].map(([v, n]) => <Link key={v} href={`/concorrentes?horas=${horas}&funil=${v}`} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
         </div>
       </Cabecalho>

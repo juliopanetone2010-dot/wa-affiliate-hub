@@ -5,7 +5,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        fundo: '#f0f1f7',
+        fundo: '#eef0f5',
+        lima: { DEFAULT: '#c6f432', escuro: '#365314' },
+        noite: '#0f172a',
         painel: '#ffffff',
         tinta: '#0f172a',
         apagado: '#5a6a82',
@@ -17,7 +19,7 @@ export default {
         alerta: '#b45309',
         perigo: '#dc2626',
       },
-      fontFamily: { sans: ['var(--font-inter)', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['var(--font-inter)', 'system-ui', 'sans-serif'], display: ['var(--font-display)', 'var(--font-inter)', 'sans-serif'] },
       boxShadow: { cartao: '0 1px 2px rgba(15,23,42,.04), 0 4px 16px -8px rgba(15,23,42,.08)' },
     },
   },

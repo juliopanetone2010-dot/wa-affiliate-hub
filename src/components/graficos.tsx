@@ -18,12 +18,13 @@ function Legenda({ series }: { series: Serie[] }) {
 }
 
 /** Barras verticais empilhadas com tooltip por coluna. */
-export function Barras({ dados, x, series, altura = 200, moeda = false }: {
-  dados: Record<string, any>[]; x: string; series: Serie[]; altura?: number; moeda?: boolean
+export function Barras({ dados, x, series, altura = 200, moeda = false, destaque = false }: {
+  dados: Record<string, any>[]; x: string; series: Serie[]; altura?: number; moeda?: boolean; destaque?: boolean
 }) {
   const [foco, setFoco] = useState<number | null>(null)
   const fmt = (v: number) => (moeda ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : v.toLocaleString('pt-BR'))
   const totais = dados.map((d) => series.reduce((s, k) => s + (Number(d[k.chave]) || 0), 0))
+  const iMax = totais.indexOf(Math.max(...totais))
   const max = Math.max(1, ...totais)
   const passo = max <= 5 ? 1 : Math.ceil(max / 4 / 5) * 5
   const topo = Math.ceil(max / passo) * passo
@@ -45,13 +46,17 @@ export function Barras({ dados, x, series, altura = 200, moeda = false }: {
             {dados.map((d, i) => (
               <div key={i} className="relative flex h-full flex-1 cursor-default flex-col justify-end" onMouseEnter={() => setFoco(i)} onMouseLeave={() => setFoco(null)}>
                 {foco === i && <div className="absolute inset-0 rounded-md bg-fundo" />}
-                <div className="relative mx-auto flex w-full max-w-[22px] flex-col-reverse gap-[2px]" style={{ height: `${(totais[i] / topo) * 100}%` }}>
+                <div className={`relative mx-auto flex w-full ${destaque ? 'max-w-[44px]' : 'max-w-[22px]'} flex-col-reverse gap-[2px]`} style={{ height: `${(totais[i] / topo) * 100}%` }}>
                   {series.map((s, si) => {
                     const v = Number(d[s.chave]) || 0
                     if (!v) return null
                     const ultimo = series.slice(si + 1).every((o) => !(Number(d[o.chave]) || 0))
-                    return <div key={s.chave} style={{ flexGrow: v, background: s.cor, borderRadius: ultimo ? '4px 4px 0 0' : 0, minHeight: 2 }} />
+                    const cor = destaque ? (i === iMax ? '#0f172a' : '#dfe3ec') : s.cor
+                    return <div key={s.chave} style={{ flexGrow: v, background: cor, borderRadius: ultimo ? (destaque ? '10px 10px 0 0' : '4px 4px 0 0') : 0, minHeight: 2 }} />
                   })}
+                  {destaque && i === iMax && totais[i] > 0 && foco !== i && (
+                    <span className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-lima px-2.5 py-1 text-[11px] font-bold text-noite">{d[x]} · {fmt(totais[i])}</span>
+                  )}
                 </div>
                 {foco === i && (
                   <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 min-w-[130px] -translate-x-1/2 rounded-xl bg-tinta px-3 py-2 text-xs text-white shadow-lg">

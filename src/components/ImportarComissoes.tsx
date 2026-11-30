@@ -83,7 +83,7 @@ export default function ImportarComissoes() {
 
   return (
     <div className="space-y-3 text-sm">
-      <div className="flex rounded-xl bg-fundo p-1">
+      <div className="flex rounded-full bg-white p-1 shadow-cartao">
         {(['ml', 'amazon'] as const).map((f) => (
           <button key={f} onClick={() => setFonte(f)} className={`aba flex-1 ${fonte === f ? 'aba-ativa' : ''}`}>{f === 'ml' ? 'Mercado Livre' : 'Amazon'}</button>
         ))}

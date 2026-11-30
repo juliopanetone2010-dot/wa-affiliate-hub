@@ -21,7 +21,7 @@ export default async function Ofertas({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Cabecalho ajuda="Cada oferta que os robôs postaram, com a foto, o preço De/Por, o desconto, o cupom, de onde veio (qual concorrente o espelho copiou, garimpo, rodízio ou painel) e o link que foi no grupo. Marque ofertas e use o painel de Ações: repetir agora, clonar para outros grupos, favoritar." titulo="Ofertas postadas" sub={`Prova de cada post (ofertas-postadas.jsonl): foto, preço, fonte e link. ${p.dados ? p.dados.total.toLocaleString('pt-BR') + ' no histórico.' : ''}`}>
-        <div className="flex rounded-xl bg-fundo p-1">
+        <div className="flex rounded-full bg-white p-1 shadow-cartao">
           {FUNIS.map(([v, n]) => (
             <Link key={v} href={link({ funil: v })} className={`aba ${(sp.funil || '') === v ? 'aba-ativa' : ''}`}>{n}</Link>
           ))}

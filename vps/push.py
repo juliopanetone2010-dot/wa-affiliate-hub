@@ -1,0 +1,139 @@
+#!/root/painel-dash/.venv/bin/python
+"""Notificações no celular (Web Push) da dash.
+
+30/11 Julio: "cria uma aba de notificação pra eu ativar no meu celular pra quando atualizar as vendas chegar no meu celular".
+Roda no venv /root/painel-dash/.venv (pywebpush), separado do Python dos robôs.
+
+    push.py chave                       -> imprime a chave pública VAPID (cria o par na 1ª vez)
+    push.py enviar TIPO "título" "texto" [url]   -> manda para quem assinou esse tipo
+    push.py vendas                      -> confere vendas novas do ML (comissoes.json) e avisa
+    push.py numeros                     -> avisa se um número do WhatsApp saiu do ar
+Assinaturas em /root/painel-dash/push-assinaturas.json (gravadas pela API).
+"""
+import base64
+import json
+import os
+import sys
+import time
+import urllib.request
+
+MEU = '/root/painel-dash'
+VAPID = f'{MEU}/vapid.json'
+SUBS = f'{MEU}/push-assinaturas.json'
+CONTATO = 'mailto:painel@conferidos.com'
+
+
+def ler(c, p):
+    try:
+        with open(c, encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return p
+
+
+def gravar(c, d, modo=0o600):
+    tmp = c + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, modo)
+    os.replace(tmp, c)
+
+
+def chaves():
+    v = ler(VAPID, None)
+    if v:
+        return v
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    priv = ec.generate_private_key(ec.SECP256R1())
+    pem = priv.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption()).decode()
+    pub = priv.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    v = {'privada_pem': pem, 'publica': base64.urlsafe_b64encode(pub).decode().rstrip('=')}
+    gravar(VAPID, v)
+    return v
+
+
+def enviar(tipo, titulo, texto, url='/'):
+    from pywebpush import WebPushException, webpush
+    v = chaves()
+    subs = ler(SUBS, {'itens': []})
+    vivos, enviados = [], 0
+    for s in subs.get('itens', []):
+        if tipo not in (s.get('tipos') or []) and tipo != 'teste':
+            vivos.append(s)
+            continue
+        try:
+            webpush(subscription_info=s['assinatura'],
+                    data=json.dumps({'title': titulo, 'body': texto, 'url': url, 'tag': tipo}, ensure_ascii=False),
+                    vapid_private_key=v['privada_pem'], vapid_claims={'sub': CONTATO}, ttl=3600)
+            s['ultimo_envio'] = time.strftime('%Y-%m-%d %H:%M')
+            enviados += 1
+            vivos.append(s)
+        except WebPushException as e:
+            cod = getattr(getattr(e, 'response', None), 'status_code', 0)
+            if cod not in (404, 410):  # 404/410 = o celular cancelou: tira da lista
+                vivos.append(s)
+    subs['itens'] = vivos
+    gravar(SUBS, subs)
+    return enviados
+
+
+def brl(v):
+    return f'R$ {v:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def vendas():
+    """Avisa cada venda nova do ML (comparando com as já vistas). Na 1ª vez só marca, sem avisar o histórico."""
+    c = ler(f'{MEU}/comissoes.json', {'linhas': []})
+    vistas_arq = f'{MEU}/push-vendas-vistas.json'
+    vistas = ler(vistas_arq, None)
+    chave = lambda l: f"{l.get('data')}|{l.get('produto')}|{l.get('comissao')}|{l.get('tipo')}"  # noqa: E731
+    atuais = [l for l in c.get('linhas', []) if l.get('fonte') == 'ml']
+    if vistas is None:
+        gravar(vistas_arq, {'itens': [chave(l) for l in atuais]})
+        return 0
+    ja = set(vistas.get('itens', []))
+    novas = [l for l in atuais if chave(l) not in ja]
+    for l in novas[:5]:
+        tipo = 'direta' if l.get('tipo') == 'DIRECT' else 'indireta'
+        enviar('vendas', f"Nova venda {tipo}: {brl(float(l.get('comissao') or 0))} de comissão",
+               f"{(l.get('produto') or '')[:90]}", f"/roi?dia={l.get('data')}")
+    if len(novas) > 5:
+        total = sum(float(l.get('comissao') or 0) for l in novas)
+        enviar('vendas', f'{len(novas)} vendas novas no ML', f'{brl(total)} de comissão no total', '/roi')
+    gravar(vistas_arq, {'itens': list(ja | {chave(l) for l in atuais})[-5000:]})
+    return len(novas)
+
+
+def numeros():
+    """Avisa quando uma sessão do WhatsApp sai do ar (e quando volta)."""
+    env = {}
+    for linha in open('/root/waha/.env', encoding='utf-8'):
+        if '=' in linha:
+            k, v = linha.strip().split('=', 1)
+            env[k] = v
+    req = urllib.request.Request('http://127.0.0.1:3010/api/sessions?all=true', headers={'X-Api-Key': env.get('WAHA_API_KEY', '')})
+    sess = json.load(urllib.request.urlopen(req, timeout=15))
+    estado_arq = f'{MEU}/push-numeros.json'
+    antes = ler(estado_arq, {})
+    agora = {s['name']: s.get('status') for s in sess}
+    for nome, st in agora.items():
+        if antes.get(nome) and antes[nome] != st:
+            if st != 'WORKING':
+                enviar('numeros', f'Número {nome} fora do ar ({st})', 'Reconecte pelo QR na dash: Números WhatsApp.', '/numeros')
+            elif antes[nome] != 'WORKING':
+                enviar('numeros', f'Número {nome} voltou', 'Conectado de novo.', '/numeros')
+    gravar(estado_arq, agora, 0o644)
+
+
+if __name__ == '__main__':
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ''
+    if cmd == 'chave':
+        print(chaves()['publica'])
+    elif cmd == 'enviar':
+        print(enviar(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else '/'))
+    elif cmd == 'vendas':
+        print(vendas())
+    elif cmd == 'numeros':
+        numeros()

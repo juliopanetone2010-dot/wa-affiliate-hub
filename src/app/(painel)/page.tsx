@@ -47,7 +47,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   return (
     <>
       <Cabecalho ajuda="Resumo do dia. Cartões: membros somados dos grupos, ofertas postadas hoje (comparando com ontem até a mesma hora), entradas e saídas (pela contagem de membros) e evasão (saídas ÷ entradas). Alertas: o que precisa de você agora. Gráfico: ofertas por hora; buraco longo = robô parado ou fora do horário. Tabela: cada grupo nosso com membros, posts e evasão de 7 dias." titulo="Visão geral" sub={d ? `Atualizado ${d.agora} (Brasília) direto do VPS` : 'Grupos, posts e entradas'}>
-        <nav aria-label="Período" className="flex rounded-xl bg-[#e6e8f0] p-1">
+        <nav aria-label="Período" className="flex rounded-full bg-white p-1 shadow-cartao">
           {PERIODOS.map(([v, n]) => <Link key={v} href={v === 'hoje' ? '/' : `/?periodo=${v}`} className={`aba ${periodo === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
         </nav>
         <a href="#alertas" aria-label={`Alertas: ${nAlertas}`} className="relative grid h-11 w-11 place-items-center rounded-xl border border-borda bg-white">
@@ -140,7 +140,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
 
           <div className="mt-6 grid gap-6 lg:grid-cols-3">
             <Secao titulo="Ofertas por dia" sub="Últimos 14 dias, todos os grupos" className="lg:col-span-2">
-              <Barras dados={d.posts_por_dia} x="dia" series={[{ chave: 'posts', nome: 'Posts', cor: '#0f9f73' }]} altura={160} />
+              <Barras destaque dados={d.posts_por_dia} x="dia" series={[{ chave: 'posts', nome: 'Posts', cor: '#0f9f73' }]} altura={160} />
             </Secao>
             <Secao titulo="Números e robôs" sub="Sessões do WAHA e pausas ativas">
               {s.dados ? (

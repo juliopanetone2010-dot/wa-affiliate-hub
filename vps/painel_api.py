@@ -1297,6 +1297,52 @@ def post_piloto(corpo):
     return 200, {'ok': True, 'piloto': p}
 
 
+def push_info():
+    import subprocess
+    try:
+        chave = subprocess.run([f'{MEU}/.venv/bin/python', f'{MEU}/push.py', 'chave'], capture_output=True, text=True,
+                               timeout=20).stdout.strip()
+    except Exception:
+        chave = ''
+    subs = (ler_json(f'{MEU}/push-assinaturas.json', {'itens': []}) or {}).get('itens', [])
+    return {'chave': chave, 'aparelhos': [{'id': x['id'], 'nome': x.get('nome', ''), 'tipos': x.get('tipos', []),
+                                           'desde': x.get('desde'), 'ultimo_envio': x.get('ultimo_envio')} for x in subs]}
+
+
+def post_push(corpo):
+    """assinar (com a assinatura do navegador), tipos, remover ou testar."""
+    import hashlib
+    import subprocess
+    arq = f'{MEU}/push-assinaturas.json'
+    subs = ler_json(arq, {'itens': []}) or {'itens': []}
+    acao = corpo.get('acao')
+    tipos = [t for t in (corpo.get('tipos') or []) if t in ('vendas', 'numeros', 'piloto')]
+    if acao == 'assinar':
+        a = corpo.get('assinatura') or {}
+        if not str(a.get('endpoint', '')).startswith('https://') or not (a.get('keys') or {}).get('p256dh'):
+            return 400, {'erro': 'assinatura inválida'}
+        sid = hashlib.sha1(a['endpoint'].encode()).hexdigest()[:12]
+        subs['itens'] = [x for x in subs['itens'] if x['id'] != sid] + [{
+            'id': sid, 'assinatura': a, 'tipos': tipos or ['vendas', 'numeros'], 'nome': str(corpo.get('nome') or '')[:40],
+            'desde': ts_brt(agora())}]
+    elif acao == 'tipos':
+        for x in subs['itens']:
+            if x['id'] == corpo.get('id'):
+                x['tipos'] = tipos
+    elif acao == 'remover':
+        subs['itens'] = [x for x in subs['itens'] if x['id'] != corpo.get('id')]
+    elif acao == 'testar':
+        r = subprocess.run([f'{MEU}/.venv/bin/python', f'{MEU}/push.py', 'enviar', 'teste', 'Teste do Conferidos',
+                            'Se você está vendo isto, as notificações estão funcionando.', '/'],
+                           capture_output=True, text=True, timeout=60)
+        return 200, {'ok': True, 'enviados': (r.stdout or '0').strip()}
+    else:
+        return 400, {'erro': 'ação desconhecida'}
+    gravar_json(arq, subs)
+    os.chmod(arq, 0o600)
+    return 200, {'ok': True}
+
+
 def post_garimpar(corpo):
     import importlib
     import garimpo_painel
@@ -1314,11 +1360,12 @@ def post_garimpar(corpo):
 
 ROTAS_GET.update({'/anuncios-meta': anuncios_meta, '/roi-dia': roi_dia})
 ROTAS_GET.update({'/piloto': lambda q: piloto_estado()})
+ROTAS_GET.update({'/push': lambda q: push_info()})
 ROTAS_GET.update({'/garimpo': lambda q: ler_json(f'{MEU}/garimpo.json', {'itens': []})})
 ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: whatsapp(), '/whatsapp-qr': whatsapp_qr})
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
               '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar,
-              '/piloto': post_piloto}
+              '/piloto': post_piloto, '/push': post_push}
 
 
 class H(BaseHTTPRequestHandler):

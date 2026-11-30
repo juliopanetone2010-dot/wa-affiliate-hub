@@ -9,10 +9,11 @@
 }
 
 @layer components {
-  .cartao { @apply bg-painel rounded-2xl border border-borda shadow-cartao; }
+  .cartao { @apply bg-painel rounded-[26px] border border-white shadow-cartao; }
   .rotulo { @apply text-[11px] font-semibold uppercase tracking-[.08em] text-apagado; }
   .titulo-sec { @apply text-[15px] font-semibold text-tinta; }
   .pilula { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; }
+  .numero { @apply font-display font-bold tracking-tight; }
   .tabela { @apply w-full text-sm; }
   .tabela th { @apply text-left font-medium text-apagado text-xs py-2.5 px-3 border-b border-borda whitespace-nowrap; }
   .tabela td { @apply py-2.5 px-3 border-b border-borda align-middle; }
@@ -20,8 +21,8 @@
   .tabela tbody tr:hover td { @apply bg-fundo; }
   .campo { @apply h-9 rounded-xl border border-borda bg-white px-3 text-sm outline-none focus:border-esmeralda; }
   .botao { @apply inline-flex h-9 items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition active:scale-[.98] disabled:opacity-50; }
-  .botao-pri { @apply botao bg-esmeralda text-white hover:bg-esmeralda-escuro; }
-  .botao-sec { @apply botao border border-borda bg-white text-tinta hover:border-esmeralda hover:text-esmeralda-escuro; }
-  .aba { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-apagado hover:text-tinta; }
-  .aba-ativa { @apply bg-white text-tinta shadow-cartao; }
+  .botao-pri { @apply botao rounded-full bg-noite text-white hover:bg-esmeralda-escuro; }
+  .botao-sec { @apply botao rounded-full border border-borda bg-white text-tinta hover:border-esmeralda hover:text-esmeralda-escuro; }
+  .aba { @apply rounded-full px-3.5 py-1.5 text-sm font-medium text-apagado hover:text-tinta; }
+  .aba-ativa { @apply bg-noite text-white shadow-cartao hover:text-white; }
 }

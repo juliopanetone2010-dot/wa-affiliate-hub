@@ -5,6 +5,7 @@ import ImportarComissoes from '@/components/ImportarComissoes'
 import GastoManual from '@/components/GastoManual'
 import Periodo from '@/components/Periodo'
 import { brl, diaHoje, num, pct } from '@/lib/formato'
+import { Funil, Ranking, Rosca } from '@/components/Analise'
 
 const STATUS: Record<string, string> = { IN_REVIEW: 'em análise', APPROVED: 'aprovada', PAID: 'paga', PENDING: 'pendente' }
 
@@ -12,12 +13,22 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
   const sp = await searchParams
   const periodo = sp.periodo || '7d'
   const qs = sp.dia ? `dia=${sp.dia}` : `periodo=${periodo}`
-  const [s, dd] = await Promise.all([painelSeguro('roi?dias=30'), painelSeguro(`roi-dia?${qs}`)])
+  const [s, dd, am] = await Promise.all([painelSeguro('roi?dias=30'), painelSeguro(`roi-dia?${qs}`), painelSeguro(`anuncios-meta?${qs}`)])
   const dados = s.dados
   const d = dd.dados
   const temMeta = dados?.fonte_gasto === 'meta'
   const linhas = (dados?.serie || []).map((x: any) => ({ ...x, dia: x.dia.slice(5), gasto: x.gasto ?? x.gasto_manual }))
   const imp = dados?.importado || {}
+  // comissão por categoria do ML no período escolhido
+  const porCat = new Map<string, { valor: number; n: number }>()
+  for (const v of d?.vendas || []) {
+    const c = v.categoria || 'Outros'
+    const x = porCat.get(c) || { valor: 0, n: 0 }
+    porCat.set(c, { valor: x.valor + (v.comissao || 0), n: x.n + 1 })
+  }
+  const categorias = [...porCat.entries()].sort((a, b) => b[1].valor - a[1].valor).slice(0, 6)
+    .map(([nome, x]) => ({ nome, valor: x.valor, extra: `${x.n} ${x.n === 1 ? 'venda' : 'vendas'}` }))
+  const cliquesMeta = am.dados?.total?.cliques ?? null
   const janela = d ? (d.de === d.ate ? d.de.split('-').reverse().join('/') : `${d.de.slice(8)}/${d.de.slice(5, 7)} a ${d.ate.slice(8)}/${d.ate.slice(5, 7)}`) : ''
 
   return (
@@ -37,6 +48,23 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
             <Stat rotulo="EPC (comissão por clique)" valor={d.epc == null ? '—' : brl(d.epc)} icone="seta" tom="indigo" detalhe={<span>{num(d.cliques_ml)} cliques nos links do ML</span>} />
             <Stat rotulo="Comissão por post" valor={d.comissao_por_post == null ? '—' : brl(d.comissao_por_post)} icone="envio" tom="ambar"
               detalhe={<span>{num(d.posts)} posts · {num(d.entradas)} entradas · {d.entradas ? `${brl(d.comissao / d.entradas)}/entrada` : ''}</span>} />
+          </div>
+
+          <div className="mt-6 grid gap-6 xl:grid-cols-3">
+            <Secao titulo="De onde vem a comissão" sub="Direta = comprou o produto do link; indireta = comprou outra coisa depois do clique">
+              <Rosca a={d.por_tipo?.DIRECT || 0} b={d.por_tipo?.INDIRECT || 0} rotuloA="diretas" rotuloB="indiretas" />
+            </Secao>
+            <Secao titulo="Categorias que mais rendem" sub="Comissão do período por categoria do ML">
+              {categorias.length ? <Ranking itens={categorias} /> : <p className="text-sm text-apagado">Sem vendas no período.</p>}
+            </Secao>
+            <Secao titulo="Do clique à venda" sub="Funil do período (taxa sobre o passo anterior)">
+              <Funil passos={[
+                { nome: 'Cliques no anúncio', valor: cliquesMeta },
+                { nome: 'Entraram no grupo', valor: d.entradas },
+                { nome: 'Cliques nos links do ML', valor: d.cliques_ml },
+                { nome: 'Vendas', valor: d.vendas.length },
+              ]} />
+            </Secao>
           </div>
 
           <Secao className="mt-6" titulo={`Vendas ${d.de === d.ate ? 'do dia' : 'do período'} (${d.vendas.length})`} sub={`Mercado Livre · atualizado ${d.atualizado_ml || '—'} · as mais recentes podem estar "em análise"`}>
@@ -66,7 +94,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Secao titulo="Comissão por dia (30 dias)" sub="Passe o mouse para ver o valor do dia">
-          <Barras moeda dados={linhas} x="dia" series={[
+          <Barras moeda destaque dados={linhas} x="dia" series={[
             { chave: 'comissao_ml', nome: 'Mercado Livre', cor: '#0f9f73' },
             { chave: 'comissao_amazon', nome: 'Amazon', cor: '#4f5bd5' },
           ]} />

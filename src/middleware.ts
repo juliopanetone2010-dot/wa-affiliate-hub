@@ -14,4 +14,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.redirect(url)
 }
 
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg).*)'] }
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|sw.js|manifest.webmanifest|icons/).*)'] }

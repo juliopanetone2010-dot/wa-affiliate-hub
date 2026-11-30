@@ -6,7 +6,7 @@ const OPCOES: [string, string][] = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d',
 export default function Periodo({ base, periodo, dia }: { base: string; periodo: string; dia?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <nav aria-label="Período" className="flex rounded-xl bg-[#e6e8f0] p-1">
+      <nav aria-label="Período" className="flex rounded-full bg-white p-1 shadow-cartao">
         {OPCOES.map(([v, n]) => (
           <Link key={v} href={`${base}?periodo=${v}`} className={`aba ${!dia && periodo === v ? 'aba-ativa' : ''}`}>{n}</Link>
         ))}
