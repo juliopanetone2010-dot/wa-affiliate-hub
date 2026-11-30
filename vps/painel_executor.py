@@ -90,6 +90,17 @@ def travas_fila():
     return trava('/tmp/espelho_postar.lock')
 
 
+CANCELADOS = f'{MEU}/acoes-canceladas.json'  # 30/11 Julio: "coloca opção de apagar" (pedido inteiro ou um item)
+
+
+def cancelados():
+    return ler(CANCELADOS, {})
+
+
+def item_cancelado(canc, aid, chave):
+    return aid in canc or f'{aid}:{chave}' in canc
+
+
 def marcar(estado, aid, status, detalhe=''):
     estado[aid] = {'status': status, 'detalhe': detalhe[:300], 'quando': agora().strftime('%Y-%m-%d %H:%M')}
     r.log(f'painel: pedido {aid} {status}{": " + detalhe[:120] if detalhe else ""}')
@@ -486,6 +497,11 @@ def ultima_post():
 def rodar_prioridade(estado):
     """1 item por minuto, respeitando o intervalo do espelho do funil (pro início = o próximo a sair)."""
     prio = ler(PRIORIDADE, {'itens': []})
+    canc = cancelados()
+    antes = len(prio['itens'])
+    prio['itens'] = [x for x in prio['itens'] if not item_cancelado(canc, x.get('aid'), x.get('chave'))]
+    if len(prio['itens']) != antes:
+        gravar(PRIORIDADE, prio)
     if not prio['itens']:
         return
     c = r.config()
@@ -528,9 +544,14 @@ def processar():
                     pass
     except FileNotFoundError:
         pass
+    canc = cancelados()
     for p in pedidos:
         aid = p['id']
         if aid in estado and estado[aid]['status'] not in ('pendente',):
+            continue
+        if aid in canc:
+            if FUNIL == 'casa':
+                marcar(estado, aid, 'cancelado', 'apagado na dash antes de rodar')
             continue
         acao = p['acao']
         itens = p.get('itens') or []
@@ -552,7 +573,7 @@ def processar():
             marcar(estado, aid, 'feito' if ok else 'recusado', det)
             gravar(ESTADO, estado)
             continue
-        meus = [i for i in itens if funil_do_item(i) == FUNIL]
+        meus = [i for i in itens if funil_do_item(i) == FUNIL and not item_cancelado(canc, aid, i.get('chave'))]
         if not meus:
             # o pedido é de outro funil (ou de nenhum): o processo do casa marca o que não for de ninguém
             if FUNIL == 'casa' and not any(funil_do_item(i) in ('acai', 'perfume') for i in itens):
@@ -592,10 +613,16 @@ def processar():
                         det = url
                     else:
                         ok = True
-                    if ok:
+                    ja = next((y for y in prio['itens'] if y.get('chave') and y.get('chave') == i.get('chave')), None)
+                    saiu = ja_postado(i.get('url'), 60) if ok and origem != 'postadas' else None
+                    if ok and saiu:
+                        ok, det = False, f'já saiu nos grupos às {saiu[11:16]} (menos de 1 h)'
+                    elif ok and ja and acao == 'enviar_fila':
+                        ok, det = False, 'repetido: já estava na fila do painel'
+                    elif ok:
                         tipo = 'garimpo' if i.get('origem') == 'garimpo' else ('fila' if origem == 'fila' else 'repost')
-                        novo = {**i, 'tipo': tipo, 'aid': aid, 'ts': time.time()}
-                        prio['itens'] = [y for y in prio['itens'] if y.get('chave') != i.get('chave')]
+                        novo = {**i, 'tipo': tipo, 'aid': ja['aid'] if ja else aid, 'ts': ja['ts'] if ja else time.time()}
+                        prio['itens'] = [y for y in prio['itens'] if y is not ja]
                         prio['itens'] = [novo] + prio['itens'] if acao == 'inicio_fila' else prio['itens'] + [novo]
                         det = 'na frente da fila' if acao == 'inicio_fila' else 'na fila do painel'
                 else:

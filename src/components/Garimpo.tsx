@@ -176,6 +176,7 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
           <div className="mb-3 text-sm text-apagado">
             {res.itens?.length || 0} ofertas com {res.desconto_min}% ou mais · garimpo de {res.quando}
             {res.erros?.length ? <span className="ml-2 text-perigo">{res.erros.join(' · ')}</span> : null}
+            {res.buscados?.length ? <div className="mt-1 text-xs">Entendi e busquei: <b>{res.buscados.filter((t: string) => t !== '__gerais__').join(', ') || 'ofertas gerais'}</b>{res.entendi?.length ? ` (${res.entendi.join('; ')})` : ''}</div> : null}
           </div>
           {itens.length ? <ListaOfertas itens={itens} grupos={grupos} modo="garimpo" /> : <div className="cartao p-8 text-center text-sm text-apagado">Nada com esse desconto agora. Baixe o desconto mínimo ou troque os produtos.</div>}
         </div>

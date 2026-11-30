@@ -9,14 +9,26 @@ export class ErroPainel extends Error {}
 export async function painel<T = any>(rota: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const [caminho, qs] = rota.split('?')
   const url = `${URL_API}?p=/${caminho}${qs ? '&' + qs : ''}`
-  const res = await fetch(url, {
-    method: init?.method || 'GET',
-    headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-    body: init?.body ? JSON.stringify(init.body) : undefined,
-    cache: 'no-store',
-  })
-  if (!res.ok) throw new ErroPainel(`API do VPS respondeu ${res.status} em /${caminho}`)
-  return res.json()
+  const metodo = init?.method || 'GET'
+  // leitura tenta de novo quando o proxy do VPS falha de passagem (502/503/504 ou rede); pedido (POST) nunca repete
+  for (let tentativa = 0; ; tentativa++) {
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: metodo,
+        headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+        body: init?.body ? JSON.stringify(init.body) : undefined,
+        cache: 'no-store',
+      })
+    } catch (e) {
+      if (metodo === 'GET' && tentativa < 2) { await new Promise((r) => setTimeout(r, 400)); continue }
+      throw new ErroPainel(`não consegui falar com o VPS em /${caminho}`)
+    }
+    if (res.ok) return res.json()
+    if (metodo === 'GET' && tentativa < 2 && res.status >= 502) { await new Promise((r) => setTimeout(r, 400)); continue }
+    const j = await res.json().catch(() => null)
+    throw new ErroPainel(j?.erro || `API do VPS respondeu ${res.status} em /${caminho}`)
+  }
 }
 
 export async function painelSeguro<T = any>(rota: string): Promise<{ dados: T | null; erro: string | null }> {

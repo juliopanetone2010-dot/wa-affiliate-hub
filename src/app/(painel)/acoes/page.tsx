@@ -1,14 +1,15 @@
 import { painelSeguro } from '@/lib/painel'
 import { Aviso, Cabecalho, Secao, Vazio } from '@/components/ui'
+import Apagar from '@/components/Apagar'
 
 const NOME: Record<string, string> = {
   postar_agora: 'Postar agora', enviar_fila: 'Enviar para fila', turbo: 'Turbo 30%', desacelerar: 'Desacelerar',
   inicio_fila: 'Pro início da fila', clonar: 'Clonar p/ grupos', mudar_grupo: 'Mudar grupo', excluir: 'Excluir',
-  status_grupos: 'Status dos grupos', buscar_fotos: 'Buscar fotos',
+  status_grupos: 'Status dos grupos', buscar_fotos: 'Buscar fotos', intervalo: 'Intervalo de posts', espelho_grupo: 'Grupos do espelho',
 }
 const COR: Record<string, string> = {
   feito: 'bg-esmeralda-fundo text-esmeralda-escuro', 'na fila': 'bg-indigo-50 text-indigo-700', parcial: 'bg-amber-50 text-amber-800',
-  pendente: 'bg-slate-100 text-slate-600', recusado: 'bg-rose-50 text-rose-700', vencido: 'bg-slate-100 text-slate-500',
+  pendente: 'bg-slate-100 text-slate-600', cancelado: 'bg-slate-100 text-slate-500 line-through', recusado: 'bg-rose-50 text-rose-700', vencido: 'bg-slate-100 text-slate-500',
 }
 
 export default async function Acoes() {
@@ -42,14 +43,15 @@ export default async function Acoes() {
           {itens.length ? (
             <div className="-mx-5 overflow-x-auto">
               <table className="tabela">
-                <thead><tr><th>Quando</th><th>Ação</th><th>Status</th><th>Resultado</th></tr></thead>
+                <thead><tr><th>Quando</th><th>Ação</th><th>Status</th><th>Resultado</th><th></th></tr></thead>
                 <tbody>
                   {itens.map((x: any) => (
                     <tr key={x.id}>
                       <td className="num whitespace-nowrap text-xs text-apagado">{x.quando}</td>
                       <td className="whitespace-nowrap font-medium">{NOME[x.acao] || x.acao}{x.grupos?.length ? <span className="text-xs text-apagado"> · {x.grupos.length} grupo(s)</span> : null}</td>
                       <td><span className={`pilula ${COR[x.status] || COR.pendente}`}>{x.status}</span></td>
-                      <td className="max-w-[560px] text-xs">{x.detalhe || x.itens.map((i: any) => i.nome).join(' · ') || '—'}</td>
+                      <td className="max-w-[560px] text-xs"><div className="line-clamp-3" title={x.detalhe || x.itens.map((i: any) => i.nome).join(' · ')}>{x.detalhe || x.itens.map((i: any) => i.nome).join(' · ') || '—'}</div>{x.itens?.length > 1 && <div className="mt-0.5 text-[10px] text-apagado">{x.itens.length} produtos</div>}</td>
+                      <td className="text-right">{['pendente', 'na fila', undefined].includes(x.status) ? <Apagar id={x.id} /> : null}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -62,17 +64,18 @@ export default async function Acoes() {
             <Secao titulo="Fila do painel" sub="Sai um a cada intervalo do espelho, na frente do espelho · horário previsto">
               <ul className="divide-y divide-borda text-[13px]">
                 {prio.map((p: any, k: number) => (
-                  <li key={k} className="flex items-center gap-3 py-2.5">
+                  <li key={`${p.aid}-${p.chave}-${k}`} className="flex items-center gap-3 py-2.5">
                     <div className="grid h-12 w-14 shrink-0 place-items-center rounded-2xl bg-noite text-center text-white">
                       <div><div className="numero text-[15px] leading-none">{p.previsao ? p.previsao.slice(11) : '—'}</div><div className="text-[9px] text-lima">previsto</div></div>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{k + 1}. {p.nome}</div>
                       <div className="text-[11px] text-apagado">
                         {{ fila: 'da fila do espelho', garimpo: 'do garimpo na hora', repost: 'repetição' }[p.tipo as string] || p.tipo} · {p.funil === 'mercado' ? 'Mercado' : 'Casa'} · na fila desde {p.desde.slice(11)}
                         {p.fora_janela ? <span className="ml-1 text-amber-700">· fora do horário: sai na abertura</span> : null}
                       </div>
                     </div>
+                    {p.aid && <Apagar id={p.aid} chave={p.chave} nome={p.nome} />}
                   </li>
                 ))}
               </ul>

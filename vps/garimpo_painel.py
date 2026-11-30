@@ -105,6 +105,91 @@ CATEGORIA_TERMOS = {
 }
 GERAIS = '__gerais__'  # busca vazia = ofertas gerais de todos os nichos
 
+# 30/11 Julio: "o que eu adicionar ele tem que identificar o que eu quero e pesquisar" (ex.: "absorvente, papel
+# higienico ofertas para casa"). Separa os pedidos, tira palavras de enfeite e troca nicho pelos produtos do nicho.
+NICHOS = {
+    'casa': ['papel higiênico', 'sabão para roupas', 'amaciante', 'detergente', 'desinfetante'],
+    'limpeza': ['sabão para roupas', 'amaciante', 'detergente', 'desinfetante', 'água sanitária'],
+    'higiene': ['papel higiênico', 'absorvente', 'creme dental', 'desodorante', 'sabonete'],
+    'mercado': ['café', 'cerveja', 'chocolate', 'azeite', 'leite em pó'],
+    'pet': ['ração para cães', 'ração para gatos', 'areia para gato'],
+    'bebe': ['fralda', 'lenço umedecido', 'fórmula infantil'],
+    'beleza': ['perfume', 'protetor solar', 'shampoo', 'hidratante'],
+    'cozinha': ['jogo de panelas', 'air fryer', 'potes herméticos', 'cafeteira'],
+    'eletro': ['geladeira frost free', 'lavadora de roupas', 'micro-ondas', 'smart tv'],
+    'roupas': ['camiseta masculina', 'tênis masculino', 'tênis feminino', 'calça jeans'],
+    'suplementos': ['whey protein', 'creatina', 'multivitamínico'],
+    'ferramentas': ['parafusadeira', 'furadeira', 'lavadora de alta pressão'],
+}
+SINONIMOS = {'casa': 'casa', 'lar': 'casa', 'limpeza': 'limpeza', 'higiene': 'higiene', 'mercado': 'mercado',
+             'supermercado': 'mercado', 'pet': 'pet', 'cachorro': 'pet', 'gato': 'pet', 'bebe': 'bebe', 'bebê': 'bebe',
+             'beleza': 'beleza', 'cozinha': 'cozinha', 'eletro': 'eletro', 'eletrodomesticos': 'eletro',
+             'eletrodomésticos': 'eletro', 'roupa': 'roupas', 'roupas': 'roupas', 'moda': 'roupas',
+             'suplemento': 'suplementos', 'suplementos': 'suplementos', 'ferramenta': 'ferramentas', 'ferramentas': 'ferramentas'}
+ENFEITE = {'oferta', 'ofertas', 'promo', 'promocao', 'promoção', 'promocoes', 'promoções', 'achadinho', 'achadinhos',
+           'barato', 'barata', 'baratos', 'baratas', 'desconto', 'descontos', 'melhor', 'melhores', 'para', 'pra', 'pro',
+           'de', 'do', 'da', 'dos', 'das', 'no', 'na', 'em', 'com', 'coisa', 'coisas', 'produto', 'produtos', 'item',
+           'itens', 'tudo', 'top', 'boas', 'bons', 'boa', 'bom', 'quero', 'garimpar', 'garimpa', 'procura', 'busca'}
+
+
+ACESSORIO = ('suport', 'porta', 'dispens', 'acessori', 'capa', 'organiz', 'refil', 'adesiv', 'peca', 'tapete', 'saboneteira', 'lixeira')
+
+
+def _sem_acento(t):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', (t or '').lower()) if unicodedata.category(c) != 'Mn')
+
+
+def relevante(termo, nome):
+    """O produto é o que foi pedido? Todas as palavras do termo (raiz de 5 letras) no nome, e não é acessório dele
+    (busca de "papel higiênico" trazia suporte de papel higiênico com 70% off)."""
+    n = _sem_acento(nome)
+    palavras = [w[:5] for w in _sem_acento(termo).split() if len(w) > 2 and w not in ENFEITE]
+    if palavras and not all(w in n for w in palavras):
+        return False
+    # a palavra principal tem que estar no começo do nome (o produto em si), não no meio ("tapete absorvente")
+    inicio = [w for w in re.findall(r'[a-z0-9]+', n) if w not in ('kit', 'com', 'de', 'para', 'unidades', 'un', 'und', 'pacote', 'combo', 'leve', 'pague') and not w.isdigit() and not re.fullmatch(r'kit\d+|\d+x?|\d+un', w)][:3]
+    if len(palavras) == 1 and not any(x.startswith(palavras[0]) for x in inicio[:2]):
+        return False
+    t = _sem_acento(termo)
+    return not any(x.startswith(a) for x in inicio[:2] for a in ACESSORIO if a not in t)
+
+
+def entender(termos):
+    """Lista de textos da dash -> (termos de busca, explicação). Mantém GERAIS como está."""
+    out, explica = [], []
+    for bruto in termos:
+        t = str(bruto or '').strip()
+        if not t:
+            continue
+        if t == GERAIS:
+            out.append(t)
+            continue
+        t = t.lower()
+        for comp in ('lava e seca', 'cama mesa e banho', 'tv e som', 'mesa e cadeira'):
+            t = t.replace(comp, comp.replace(' e ', '_e_'))
+        # "ofertas" no meio também separa: "papel higiênico ofertas para casa" = papel higiênico + casa
+        for parte in re.split(r'\s*(?:[,;/+\n]|\be\b|\bou\b|\bofertas?\b|\bpromo[çc](?:ão|ao|ões|oes)\b)\s*', t):
+            parte = parte.replace('_e_', ' e ')
+            palavras = [w for w in parte.split() if w not in ENFEITE]
+            if not palavras:
+                continue
+            nicho = next((SINONIMOS[w] for w in palavras if w in SINONIMOS), None)
+            resto = [w for w in palavras if w not in SINONIMOS]
+            if resto:
+                out.append(' '.join(resto))
+            elif nicho:
+                out += NICHOS[nicho]
+                explica.append(f'{" ".join(palavras)} = {", ".join(NICHOS[nicho])}')
+    vistos, final = set(), []
+    import unicodedata
+    for t in out:
+        k = ''.join(c for c in unicodedata.normalize('NFD', t) if unicodedata.category(c) != 'Mn')
+        if k not in vistos:
+            vistos.add(k)
+            final.append(t)
+    return final[:12], explica
+
 
 def termos_que_vendem(n=6):
     """As buscas das categorias que mais deram comissão nos últimos 30 dias (painel do ML), na ordem."""
@@ -145,7 +230,7 @@ def postados_recentes(minutos):
 def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10):
     """Produtos dos termos com desconto >= desconto_min, ordenados pelo desconto. Grava em garimpo.json."""
     achados, vistos, erros = [], set(), []
-    lista_termos = [t.strip() for t in termos if t and t.strip()][:12]
+    lista_termos, explica = entender(termos)
     from concurrent.futures import ThreadPoolExecutor
     def _busca(t):
         try:
@@ -165,7 +250,7 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10)
             erros.append(f'{t}: {type(e).__name__}')
             continue
         bons = [x for x in lista if x['desconto'] >= float(desconto_min) and x['por'] >= float(preco_min or 0)
-                and x['chave'] not in vistos]
+                and x['chave'] not in vistos and (t == GERAIS or relevante(t, x['nome']))]
         bons.sort(key=lambda x: (x['desconto'], x['comissao_pct'] or 0), reverse=True)
         t = 'ofertas gerais' if t == GERAIS else t
         for x in bons[:por_termo]:
@@ -179,7 +264,7 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10)
     for x in achados:
         x['postado_em'] = hoje.get(x['url'])
     res = {'quando': datetime.now(BRT).strftime('%Y-%m-%d %H:%M'), 'termos': termos, 'desconto_min': desconto_min,
-           'itens': achados, 'erros': erros}
+           'itens': achados, 'erros': erros, 'buscados': lista_termos, 'entendi': explica}
     with open(f'{MEU}/garimpo.json', 'w', encoding='utf-8') as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
     return res

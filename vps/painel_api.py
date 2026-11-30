@@ -306,6 +306,7 @@ def acoes():
         if nome.startswith('acoes-estado') and nome.endswith('.json'):
             for aid, st in (ler_json(os.path.join(MEU, nome), {}) or {}).items():
                 estados.setdefault(aid, []).append(st)
+    canc = ler_json(f'{MEU}/acoes-canceladas.json', {}) or {}
     for a in out:
         sts = estados.get(a['id'])
         if sts:
@@ -313,6 +314,9 @@ def acoes():
             a['status'] = sts[-1]['status']
             a['detalhe'] = ' · '.join(s['detalhe'] for s in sts if s.get('detalhe'))
             a['feito_em'] = sts[-1].get('quando')
+        if a['id'] in canc and a.get('status', 'pendente') in ('pendente', 'na fila', 'cancelado'):
+            a['status'] = 'cancelado'
+        a['itens_cancelados'] = [k.split(':', 1)[1] for k in canc if k.startswith(a['id'] + ':')]
     return out
 
 
@@ -327,10 +331,14 @@ def prioridade():
         ult = max((p['ts'] for p in posts if p['funil'] == funil), default=0)
         prox = max(agora() + 60, ult + passo)  # o executor roda a cada minuto
         ini_h, fim_h = c.get('INICIO', '08:00'), c.get('FIM', '23:00')
-        for k, i in enumerate((ler_json(os.path.join(MEU, nome), {}) or {}).get('itens', [])):
+        canc = ler_json(f'{MEU}/acoes-canceladas.json', {}) or {}
+        itens = [i for i in (ler_json(os.path.join(MEU, nome), {}) or {}).get('itens', [])
+                 if i.get('aid') not in canc and f"{i.get('aid')}:{i.get('chave')}" not in canc]
+        for k, i in enumerate(itens):
             t = prox + k * passo
             hm = datetime.fromtimestamp(t, BRT).strftime('%H:%M')
             out.append({'nome': i.get('nome'), 'tipo': i.get('tipo'), 'funil': funil, 'desde': ts_brt(i.get('ts', 0)),
+                        'aid': i.get('aid'), 'chave': i.get('chave'),
                         'previsao': ts_brt(t), 'fora_janela': not (ini_h <= hm < fim_h), 'posicao': k + 1})
     return out
 
@@ -905,10 +913,44 @@ ACOES_VALIDAS = {'postar_agora', 'enviar_fila', 'turbo', 'desacelerar', 'inicio_
                  'excluir', 'status_grupos', 'buscar_fotos', 'intervalo', 'espelho_grupo'}
 
 
+def post_cancelar(corpo):
+    """Apaga um pedido que ainda não rodou (ou um item dele na fila do painel). O executor respeita na próxima rodada."""
+    aid = str(corpo.get('id') or '')
+    chave = str(corpo.get('chave') or '')
+    ped = next((a for a in acoes() if a['id'] == aid), None)
+    if not ped:
+        return 404, {'erro': 'pedido não encontrado'}
+    na_fila = any(p.get('aid') == aid and (not chave or p.get('chave') == chave) for p in prioridade())
+    if not na_fila and ped.get('status', 'pendente') not in ('pendente', 'na fila'):
+        return 409, {'erro': f'esse pedido já está {ped.get("status")}: não dá mais para apagar'}
+    canc = ler_json(f'{MEU}/acoes-canceladas.json', {}) or {}
+    canc[f'{aid}:{chave}' if chave else aid] = ts_brt(agora())
+    gravar_json(f'{MEU}/acoes-canceladas.json', canc)
+    log_linha(f'painel: pedido {aid} apagado na dash' + (f' (item {chave})' if chave else ''))
+    return 200, {'ok': True}
+
+
+def _chaves(itens):
+    return {str(i.get('chave') or i.get('url') or i.get('link') or '') for i in itens if isinstance(i, dict)} - {''}
+
+
 def post_acao(corpo):
     acao = corpo.get('acao')
     if acao not in ACOES_VALIDAS:
         return 400, {'erro': 'ação desconhecida'}
+    # 30/11 Julio: "quando eu mandar pra fila e tentar mandar de novo não deixa, porque é repetido"
+    chaves = _chaves(corpo.get('itens', [])[:50])
+    if chaves and acao in ('postar_agora', 'enviar_fila', 'inicio_fila', 'clonar', 'mudar_grupo', 'excluir'):
+        for a in reversed(acoes()[-80:]):
+            if a.get('acao') != acao:
+                continue
+            mesmos = chaves & _chaves(a.get('itens', []))
+            if not mesmos:
+                continue
+            if a.get('status', 'pendente') in ('pendente', 'na fila') and _chaves(a.get('itens', [])) == chaves:
+                return 409, {'erro': f'pedido repetido: o mesmo pedido de {a.get("quando", "")[11:16]} ainda está {a.get("status", "pendente")}'}
+            if agora() - int(a['id']) / 1000 < 120:
+                return 409, {'erro': f'{len(mesmos)} desses produtos já foram pedidos às {a.get("quando", "")[11:16]} (há menos de 2 min)'}
     campos = ('chave', 'nome', 'link', 'url', 'por', 'de', 'foto', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom', 'via_link')
     itens = [{k: i.get(k) for k in campos if i.get(k) not in (None, '')} for i in corpo.get('itens', [])[:50] if isinstance(i, dict)]
     grupos_ok = {g['id'] for g in grupos_nossos()}
@@ -1473,7 +1515,8 @@ ROTAS_GET.update({'/garimpo': lambda q: ler_json(f'{MEU}/garimpo.json', {'itens'
 ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: whatsapp(), '/whatsapp-qr': whatsapp_qr})
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
               '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar,
-              '/piloto': post_piloto, '/push': post_push, '/link': post_link}
+              '/piloto': post_piloto, '/push': post_push, '/link': post_link,
+              '/cancelar': post_cancelar}
 
 
 class H(BaseHTTPRequestHandler):
