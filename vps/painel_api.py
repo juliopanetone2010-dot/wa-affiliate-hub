@@ -1210,6 +1210,8 @@ def conexoes():
     out = {}
     for loja in ('ml', 'amazon'):
         s = ler_json(f'{MEU}/sessoes/{loja}.json', None)
+        if not s and loja == 'amazon':
+            s = ler_json(f'{MEU}/sessoes/amazon_status.json', None)  # amzn.to pela Central de Associados (30/11)
         out[loja] = {'conectado': bool(s), 'desde': (s or {}).get('salvo'), **st.get(loja, {})}
     s = ler_json(f'{MEU}/sessoes/amazon_ganhos.json', None)
     imp = (comissoes().get('importado') or {})
@@ -1222,8 +1224,8 @@ def conexoes():
     out['so_curto'] = enc.config().get('so_curto', True)
     # quanto dos posts de hoje saiu com link curto oficial
     hoje = inicio_do_dia_brt()
-    ps = [p for p in todos_posts() if p['ts'] >= hoje and p['link'] and 'mercado' in (p['loja'] or '').lower()]
-    curtos = sum(1 for p in ps if 'meli.la' in p['link'])
+    ps = [p for p in todos_posts() if p['ts'] >= hoje and p['link'] and any(k in (p['loja'] or '').lower() for k in ('mercado', 'amazon'))]
+    curtos = sum(1 for p in ps if 'meli.la' in p['link'] or 'amzn.to' in p['link'])
     out['posts_hoje'] = len(ps)
     out['curtos_hoje'] = curtos
     return out

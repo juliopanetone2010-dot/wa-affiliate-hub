@@ -39,15 +39,10 @@ export default async function Conexoes() {
             </Secao>
             <Secao titulo="Amazon · amzn.to" sub={d.amazon.ultimo_ok ? `último link gerado ${d.amazon.ultimo_ok}` : 'tag conferidosgrupo-20'} acao={<Estado x={d.amazon} />}>
               {d.amazon.detalhe && d.amazon.ok === false && <p className="mb-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{d.amazon.detalhe}</p>}
-              <p className="mb-3 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                Testado em 30/11: a Amazon bloqueia o servidor (responde “Algo deu errado” para o IP do datacenter), então o amzn.to não sai pelo VPS. Os posts da Amazon seguem com o link completo e a tag conferidosgrupo-20, que é o link oficial e conta comissão normalmente. Pode tentar de novo abaixo: se a Amazon liberar, passa a funcionar.
+              <p className="mb-3 rounded-xl bg-esmeralda-fundo p-3 text-xs leading-relaxed text-esmeralda-escuro">
+                Desde 30/11 o amzn.to sai pela Central de Associados, com a mesma sessão do relatório de comissão (quadro “Amazon · comissão para o ROI”). Não precisa do SiteStripe. Se a sessão vencer, a oferta sai com o link completo e a tag conferidosgrupo-20, e é só reconectar o relatório.
               </p>
-              <ol className="mb-4 list-decimal space-y-1 pl-4 text-xs text-apagado">
-                <li>Logado no Associados, abra um produto na amazon.com.br com a barra SiteStripe no topo e aperte F12 › Rede.</li>
-                <li>Na SiteStripe: Obter link › Texto › Link curto.</li>
-                <li>Copie como cURL (bash) a chamada que trouxe o amzn.to e cole abaixo.</li>
-              </ol>
-              <FormCurl tipo="amazon" />
+            
             </Secao>
             <Secao titulo="Amazon · comissão para o ROI" sub={d.amazon_ganhos?.importado ? `${d.amazon_ganhos.importado.linhas} vendas de ${d.amazon_ganhos.importado.de} a ${d.amazon_ganhos.importado.ate} · lido ${d.amazon_ganhos.importado.quando}` : 'puxa os ganhos da tag conferidosgrupo-20 a cada 30 min'} acao={<Estado x={d.amazon_ganhos} />}>
               {d.amazon_ganhos?.detalhe && d.amazon_ganhos.ok === false && <p className="mb-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{d.amazon_ganhos.detalhe}</p>}

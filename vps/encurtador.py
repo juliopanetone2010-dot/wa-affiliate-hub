@@ -169,8 +169,47 @@ def _pedir(req, url_alvo, loja):
         return resp.read().decode('utf-8', 'replace')
 
 
+def _gerar_central(url_alvo, cache=True):
+    """30/11: amzn.to pela Central de Associados (/tools/services/getShortUrl, o mesmo do botão "link curto" de lá).
+    O SiteStripe bloqueia o IP do servidor; a Central não. Usa a sessão da Central conectada em Conexões
+    (sessoes/amazon_status.json, a do relatório). A tag é sempre a dos grupos."""
+    req = _ler(f'{SESSOES}/amazon_status.json', None)
+    if not req:
+        return None
+    longa = url_alvo if 'tag=' in url_alvo else url_alvo + ('&' if '?' in url_alvo else '?') + f'tag={TAG_AMZ}'
+    longa = re.sub(r'tag=[\w-]+', f'tag={TAG_AMZ}', longa)
+    if 'linkCode=' not in longa:
+        longa += '&linkCode=ll1'
+    h = {k: v for k, v in req['headers'].items() if k.lower() not in ('content-length', 'accept-encoding', 'content-type')}
+    h.update({'accept': 'application/json, text/javascript, */*; q=0.01', 'x-requested-with': 'XMLHttpRequest'})
+    h = {''.join(ch if ord(ch) < 256 else urllib.parse.quote(ch) for ch in str(k)):
+         ''.join(ch if ord(ch) < 256 else urllib.parse.quote(ch) for ch in str(v)) for k, v in h.items()}
+    u = 'https://associados.amazon.com.br/tools/services/getShortUrl?' + urllib.parse.urlencode({'longUrl': longa})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(u, headers=h), timeout=20) as r:
+            d = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        _status('amazon', False, f'Central de Associados recusou (HTTP {e.code}): reconecte a Amazon (relatório) em Conexões')
+        return None
+    except Exception as e:  # noqa: BLE001
+        _status('amazon', False, f'{type(e).__name__}: {str(e)[:120]}')
+        return None
+    curto = d.get('shortUrl') or ''
+    if not re.match(r'https://amzn\.to/\w+', curto):
+        _status('amazon', False, 'Central de Associados não devolveu amzn.to (sessão vencida?)')
+        return None
+    _status('amazon', True, 'via Central de Associados')
+    if cache:
+        c = _ler(CACHE, {})
+        c[url_alvo] = {'curto': curto, 't': int(time.time())}
+        _gravar(CACHE, c, 0o644)
+    return curto
+
+
 def _gerar(loja, url_alvo, cache=True):
     req = _ler(f'{SESSOES}/{loja}.json', None)
+    if not req and loja == 'amazon':
+        return _gerar_central(url_alvo, cache)
     if not req:
         return None
     try:
