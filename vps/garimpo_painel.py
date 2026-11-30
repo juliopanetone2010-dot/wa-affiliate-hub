@@ -63,7 +63,7 @@ def _card(card):
     pct_com = float(re.search(r'(\d+(?:[.,]\d+)?)\s*%', com).group(1).replace(',', '.')) if re.search(r'\d', com) else None
     vend = (_comp(card, 'review_compacted') or {}).get('alt_text', '')
     fotos = (card.get('pictures') or {}).get('pictures') or []
-    foto = f"https://http2.mlstatic.com/D_NQ_NP_2X_{fotos[0]['id']}-F.webp" if fotos else ''
+    foto = f"https://http2.mlstatic.com/D_NQ_NP_2X_{fotos[0]['id']}-F.jpg" if fotos else ''  # .jpg: maior e o robô aceita (o .webp ficava abaixo de 15 KB)
     item = m.get('id') or ''
     url = 'https://' + m['url'] if m.get('url') and not m['url'].startswith('http') else (m.get('url') or '')
     num = re.sub(r'\D', '', item)
