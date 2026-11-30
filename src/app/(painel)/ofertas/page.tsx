@@ -26,9 +26,9 @@ export default async function Ofertas({ searchParams }: { searchParams: Promise<
             <Link key={v} href={link({ funil: v })} className={`aba ${(sp.funil || '') === v ? 'aba-ativa' : ''}`}>{n}</Link>
           ))}
         </div>
-        <form className="flex gap-2">
+        <form className="flex flex-wrap gap-2">
           {sp.funil && <input type="hidden" name="funil" value={sp.funil} />}
-          <input name="q" defaultValue={sp.q} placeholder="Buscar produto…" className="campo w-56" />
+          <input name="q" defaultValue={sp.q} placeholder="Buscar produto…" className="campo w-full sm:w-56" />
           <select name="loja" defaultValue={sp.loja || ''} className="campo">
             <option value="">Todas as lojas</option>
             <option value="Mercado Livre">Mercado Livre</option>

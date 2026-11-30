@@ -438,7 +438,7 @@ def lista_posts(q):
     lim = min(int(q.get('limite', 120)), 500)
     fav = favoritos()['itens']
     out = []
-    for p in reversed(posts):
+    for p in sorted(posts, key=lambda x: x['ts'], reverse=True):
         if funil and p['funil'] != funil:
             continue
         if loja and loja.lower() not in p['loja'].lower():
@@ -482,11 +482,11 @@ def concorrentes(q):
     corte = agora() - horas * 3600
     esp = [e for e in todo_espelho() if e['ts'] >= corte and (not funil or e['funil'] == funil)]
     por = collections.defaultdict(lambda: {'msgs': 0, 'situacoes': collections.Counter(), 'nichos': collections.Counter(),
-                                           'lojas': collections.Counter(), 'ultimas': [], 'ultima': 0, 'funil': ''})
+                                           'lojas': collections.Counter(), 'ultimas': [], 'ultima': 0, 'funis': set()})
     for e in esp:
         g = por[e['grupo']]
         g['msgs'] += 1
-        g['funil'] = e['funil']
+        g['funis'].add(e['funil'])
         g['situacoes'][e['situacao']] += 1
         if e['nome']:
             g['nichos'][e['nicho']] += 1
@@ -498,7 +498,7 @@ def concorrentes(q):
         ult = sorted(g['ultimas'], key=lambda e: e['ts'], reverse=True)[:8]
         aproveitado = g['situacoes'].get('espelho', 0)
         grupos.append({
-            'grupo': nome, 'funil': g['funil'], 'msgs': g['msgs'], 'por_hora': round(g['msgs'] / max(horas, 1), 1),
+            'grupo': nome, 'funil': sorted(g['funis'])[0] if g['funis'] else '', 'funis': sorted(g['funis']), 'msgs': g['msgs'], 'por_hora': round(g['msgs'] / max(horas, 1), 1),
             'aproveitadas': aproveitado, 'aproveitamento_pct': round(100 * aproveitado / g['msgs'], 1) if g['msgs'] else 0,
             'nichos': g['nichos'].most_common(5), 'lojas': g['lojas'].most_common(4),
             'situacoes': dict(g['situacoes']), 'ultima': ts_brt(g['ultima']),
@@ -667,8 +667,9 @@ def anuncios():
     lista = []
     for k, x in por.items():
         r = (ret.get('anuncios') or {}).get(k, {})
+        r7 = r.get('retencao_7d_pct') if (r.get('avaliadas_7d') or 0) >= 20 and (r.get('avaliadas_7d') or 0) < (r.get('entradas') or 0) + 1 and r.get('retencao_7d_pct', 101) <= (r.get('retencao_1d_pct') or 100) else None
         lista.append({'anuncio': k, **x, 'entradas_total': r.get('entradas'),
-                      'retencao_1d_pct': r.get('retencao_1d_pct'), 'retencao_7d_pct': r.get('retencao_7d_pct')})
+                      'retencao_1d_pct': r.get('retencao_1d_pct') if (r.get('avaliadas_1d') or 0) >= 10 else None, 'retencao_7d_pct': r7})
     lista.sort(key=lambda x: (x['7d'], x['hoje']), reverse=True)
     dias = collections.OrderedDict()
     for i in range(13, -1, -1):
@@ -742,7 +743,7 @@ def config():
                        ('robo-config-perfume.json', 'perfume')):
         d = ler_json(f'{WAHA}/{arq}', {}) or {}
         out[funil] = {
-            'intervalo_min': round((d.get('INTERVALO_MIN') or 0) / 60, 1), 'inicio': d.get('INICIO'), 'fim': d.get('FIM'),
+            'intervalo_min': round((d.get('INTERVALO_MIN') or 0) / 60, 1), 'espelho_intervalo_min': d.get('ESPELHO_INTERVALO_MIN'), 'inicio': d.get('INICIO'), 'fim': d.get('FIM'),
             'desconto_min': d.get('DESCONTO_MIN'), 'preco_min': d.get('PRECO_MIN'),
             'nao_repetir_dias': d.get('NAO_REPETIR_DIAS'), 'min_membros_postar': d.get('MIN_MEMBROS_POSTAR'),
             'tag_amazon': d.get('TAG_AMAZON'), 'formato': d.get('FORMATO_ENVIO'),
@@ -764,7 +765,14 @@ def log(q):
         linhas = f.read().decode('utf-8', 'replace').splitlines()[1:]
     if filtro:
         linhas = [l for l in linhas if filtro in sem_acento(l)]
-    return {'linhas': [l[:400] for l in linhas[-n:]][::-1]}
+
+    def brt(l):  # o grupos.log é gravado em UTC; a dash mostra Brasília
+        try:
+            t = datetime.strptime(l[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc).astimezone(BRT)
+            return t.strftime('%Y-%m-%d %H:%M:%S') + l[19:]
+        except ValueError:
+            return l
+    return {'linhas': [brt(l)[:400] for l in linhas[-n:]][::-1]}
 
 
 # ---------------------------------------------------------------- escrita (só em /root/painel-dash)

@@ -22,8 +22,8 @@ export default async function Fila() {
         {Object.entries(cfg).map(([funil, x]: [string, any]) => (
           <div key={funil} className="cartao p-4 text-sm">
             <div className="rotulo">Ritmo · {funil}</div>
-            <div className="mt-2 text-lg font-bold">1 a cada {x.intervalo_min || '—'} min</div>
-            <div className="mt-1 text-xs text-apagado">{x.inicio}–{x.fim} · desconto mín. {x.desconto_min ?? '—'}% · não repete {x.nao_repetir_dias ?? '—'} dias</div>
+            <div className="mt-2 text-lg font-bold">espelho a cada {x.espelho_intervalo_min ?? '—'} min</div>
+            <div className="mt-1 text-xs text-apagado">{x.inicio}–{x.fim} · garimpo a cada {x.intervalo_min || '—'} min · desconto mín. do garimpo {x.desconto_min ?? '—'}% · não repete {x.nao_repetir_dias ?? '—'} dias</div>
           </div>
         ))}
       </div>

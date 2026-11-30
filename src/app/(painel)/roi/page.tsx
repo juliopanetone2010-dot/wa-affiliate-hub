@@ -15,7 +15,7 @@ export default async function Roi() {
     gasto: a.gasto + l.gasto, ml: a.ml + l.comissao_ml, amz: a.amz + l.comissao_amazon, ent: a.ent + l.entradas,
   }), { gasto: 0, ml: 0, amz: 0, ent: 0 })
   const receita = tot.ml + tot.amz
-  const roi = tot.gasto ? ((receita - tot.gasto) / tot.gasto) * 100 : null
+  const roi = tot.gasto && receita ? ((receita - tot.gasto) / tot.gasto) * 100 : null
   const imp = dados?.importado || {}
 
   return (
@@ -27,7 +27,7 @@ export default async function Roi() {
           detalhe={<span>{temMeta ? 'Meta Ads (API)' : 'lançado à mão'}</span>} />
         <Stat rotulo="Comissão" valor={brl(receita)} icone="dinheiro"
           detalhe={<span>ML {brl(tot.ml)} · Amazon {brl(tot.amz)}</span>} />
-        <Stat rotulo="ROI" valor={roi == null ? '—' : `${Math.round(roi)}%`} icone="seta" tom={roi != null && roi < 0 ? 'rosa' : 'esmeralda'}
+        <Stat rotulo="ROI" valor={roi == null ? (receita ? '—' : 'sem dados') : `${Math.round(roi)}%`} icone="seta" tom={roi != null && roi < 0 ? 'rosa' : 'esmeralda'}
           detalhe={<span>(comissão − gasto) ÷ gasto</span>} />
         <Stat rotulo="Custo por entrada" valor={tot.ent && tot.gasto ? brl(tot.gasto / tot.ent) : '—'} icone="entrada" tom="indigo"
           detalhe={<span>{tot.ent} entradas por anúncio · comissão/entrada {tot.ent ? brl(receita / tot.ent) : '—'}</span>} />

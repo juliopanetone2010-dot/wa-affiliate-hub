@@ -12,7 +12,7 @@ export const MENU = [
   ] },
   { titulo: 'Inteligência', itens: [
     { href: '/inteligencia', nome: 'O que postar', curto: 'Postar', icone: 'ia' },
-    { href: '/concorrentes', nome: 'Concorrentes', curto: 'Rivais', icone: 'radar' },
+    { href: '/concorrentes', nome: 'Concorrentes', curto: 'Concorrentes', icone: 'radar' },
   ] },
   { titulo: 'Crescimento', itens: [
     { href: '/anuncios', nome: 'Anúncios e entradas', curto: 'Anúncios', icone: 'anuncio' },

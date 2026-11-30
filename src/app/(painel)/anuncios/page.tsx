@@ -29,7 +29,7 @@ export default async function Anuncios() {
         {a.dados?.anuncios?.length ? (
           <div className="-mx-5 overflow-x-auto">
             <table className="tabela">
-              <thead><tr><th>Anúncio</th><th>Campanha</th><th>Grupo</th><th className="text-right">Hoje</th><th className="text-right">Ontem</th><th className="text-right">7 dias</th><th className="text-right">Total</th><th className="text-right">Ficou 1d</th><th className="text-right">Ficou 7d</th></tr></thead>
+              <thead><tr><th>Anúncio</th><th>Campanha</th><th>Grupo</th><th className="text-right">Hoje</th><th className="text-right">Ontem</th><th className="text-right">7 dias</th><th className="text-right" title="medição diária das 12h">Total medido</th><th className="text-right">Ficou 1d</th><th className="text-right">Ficou 7d</th></tr></thead>
               <tbody>
                 {a.dados.anuncios.map((x: any) => {
                   const r1 = x.retencao_1d_pct

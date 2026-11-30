@@ -32,6 +32,7 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
   const alternar = (k: string) => setSel((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n })
 
   async function acao(nome: string, extra: Record<string, unknown> = {}) {
+    if ((nome === 'postar_agora' || nome === 'excluir') && !confirm(nome === 'excluir' ? `Tirar ${escolhidos.length} item(ns) da fila?` : `Postar ${escolhidos.length} oferta(s) agora nos grupos?`)) return
     if (!['turbo', 'desacelerar', 'status_grupos'].includes(nome) && !escolhidos.length) {
       setMsg({ ok: false, texto: 'Selecione pelo menos uma oferta.' })
       return
@@ -67,8 +68,8 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
     }
   }
 
-  const B = ({ nome, icone, children, cls = 'botao-sec', onClick }: { nome?: string; icone: string; children: React.ReactNode; cls?: string; onClick?: () => void }) => (
-    <button disabled={ocupado} onClick={onClick || (() => nome && acao(nome))} className={`${cls} h-11 w-full`}>
+  const B = ({ nome, icone, children, cls = 'botao-sec', onClick, semItem = false }: { nome?: string; icone: string; children: React.ReactNode; cls?: string; onClick?: () => void; semItem?: boolean }) => (
+    <button disabled={ocupado || (!semItem && !sel.size)} onClick={onClick || (() => nome && acao(nome))} className={`${cls} h-11 w-full`}>
       <Icone nome={icone} className="h-4 w-4" />{children}
     </button>
   )
@@ -77,7 +78,7 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
     <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
       <div>
         <div className="mb-3 flex items-center justify-between text-xs text-apagado">
-          <span>{itens.length} itens · {sel.size} selecionados</span>
+          <span>{itens.length} itens · {sel.size} {sel.size === 1 ? 'selecionado' : 'selecionados'}</span>
           <div className="flex gap-3">
             <button className="hover:text-tinta" onClick={() => setSel(new Set(itens.map((i) => i.chave)))}>Selecionar todos</button>
             <button className="hover:text-tinta" onClick={() => setSel(new Set())}>Limpar</button>
@@ -87,7 +88,7 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
           {itens.map((i) => {
             const marcado = sel.has(i.chave)
             return (
-              <article key={i.chave + (i.data || '')} className={`cartao relative flex gap-3 p-3 transition ${marcado ? 'ring-2 ring-esmeralda' : ''}`}>
+              <article key={i.chave + (i.data || '') + (i.funil || '')} className={`cartao relative flex gap-3 p-3 transition ${marcado ? 'ring-2 ring-esmeralda' : ''}`}>
                 <button onClick={() => alternar(i.chave)} className="relative shrink-0" aria-label="selecionar">
                   {i.foto ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -131,7 +132,7 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
         </div>
       </div>
 
-      <aside className="xl:sticky xl:top-6 xl:self-start">
+      <aside className={`xl:sticky xl:top-6 xl:self-start ${sel.size ? 'max-xl:fixed max-xl:inset-x-2 max-xl:bottom-2 max-xl:z-40 max-xl:max-h-[70vh] max-xl:overflow-y-auto' : ''}`}>
         <div className="rounded-2xl bg-tinta p-4 text-white shadow-cartao">
           <div className="mb-1 flex items-center justify-between">
             <span className="text-sm font-semibold">Ações</span>
@@ -146,12 +147,12 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
             <button disabled={ocupado} onClick={() => acao('turbo')} className={`botao h-auto min-h-11 w-full border text-amber-300 ${turbo ? 'border-amber-400 bg-amber-900/30' : 'border-slate-700 bg-slate-800/60'}`}>
               <Icone nome="raio" className="h-4 w-4" />{turbo ? 'Turbo ligado' : 'Turbo 30%'}
             </button>
-            <B nome="desacelerar" icone="tartaruga">Desacelerar</B>
+            <B nome="desacelerar" icone="tartaruga" semItem>Desacelerar</B>
             <B nome="inicio_fila" icone="topo">Pro início</B>
             <B icone="estrela" onClick={() => favoritar(escolhidos)}>Favoritar</B>
             <B icone="alfinete" onClick={() => setAbrirGrupos(abrirGrupos === 'mudar_grupo' ? null : 'mudar_grupo')}>Mudar grupo</B>
             <B icone="clonar" onClick={() => setAbrirGrupos(abrirGrupos === 'clonar' ? null : 'clonar')}>Clonar p/ grupos</B>
-            <B nome="status_grupos" icone="camera">Status grupos</B>
+            <B nome="status_grupos" icone="camera" semItem>Status grupos</B>
             <B nome="excluir" icone="lixo">Excluir</B>
           </div>
           {abrirGrupos && (

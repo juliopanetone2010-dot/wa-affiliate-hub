@@ -112,7 +112,7 @@ export default async function VisaoGeral() {
                         <td className="num text-right">{g.entradas_7d}</td>
                         <td className="num text-right">{g.saidas_7d}</td>
                         <td className="text-right">
-                          {ev == null ? <span className="text-apagado">—</span> : (
+                          {ev == null ? (g.saidas_7d > 0 ? <span className="pilula bg-rose-50 text-rose-700">só saídas</span> : <span className="text-apagado">—</span>) : (
                             <span className={`pilula ${ev >= 80 ? 'bg-rose-50 text-rose-700' : ev >= 50 ? 'bg-amber-50 text-amber-800' : 'bg-esmeralda-fundo text-esmeralda-escuro'}`}>
                               {ev >= 80 && <Icone nome="alerta" className="h-3 w-3" />}{pct(ev)}
                             </span>

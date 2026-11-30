@@ -40,10 +40,10 @@ export default async function Sistema({ searchParams }: { searchParams: Promise<
           </div>
         </Secao>
       </div>
-      <Secao className="mt-6" titulo="grupos.log" sub="Hora do servidor (UTC). Mais recentes primeiro."
+      <Secao className="mt-6" titulo="grupos.log" sub="Hora de Brasília. Mais recentes primeiro."
         acao={
-          <form className="flex gap-2">
-            <input name="filtro" defaultValue={filtro} placeholder="filtrar (ex.: robô, espelho, erro)" className="campo w-64" />
+          <form className="flex flex-wrap gap-2">
+            <input name="filtro" defaultValue={filtro} placeholder="filtrar (ex.: robô, espelho, erro)" className="campo w-full sm:w-64" />
             <button className="botao-sec">Filtrar</button>
             {filtro && <Link href="/sistema" className="botao-sec">Limpar</Link>}
           </form>

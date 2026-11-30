@@ -23,7 +23,7 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
           {['6', '24', '72'].map((h) => <Link key={h} href={`/concorrentes?horas=${h}&funil=${funil}`} className={`aba ${horas === h ? 'aba-ativa' : ''}`}>{h} h</Link>)}
         </div>
         <div className="flex rounded-xl bg-fundo p-1">
-          {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado']].map(([v, n]) => <Link key={v} href={`/concorrentes?horas=${horas}&funil=${v}`} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
+          {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado'], ['perfume', 'Perfume']].map(([v, n]) => <Link key={v} href={`/concorrentes?horas=${horas}&funil=${v}`} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
         </div>
       </Cabecalho>
       <Aviso erro={erro} />
@@ -36,7 +36,7 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
                   <div className="min-w-[220px] flex-1">
                     <div className="font-semibold">{g.grupo}</div>
                     <div className="mt-1 flex flex-wrap gap-1.5">
-                      <Funil f={g.funil} />
+                      {(g.funis || [g.funil]).map((f: string) => <Funil key={f} f={f} />)}
                       {g.nichos.slice(0, 3).map(([n, q]: [string, number]) => <span key={n} className="pilula bg-fundo text-apagado">{n} · {q}</span>)}
                     </div>
                   </div>
@@ -54,7 +54,7 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
                         <span className="w-11 shrink-0 text-[11px] text-apagado">{o.data.slice(11)}</span>
                         <span className="min-w-0 flex-1 truncate">{o.nome || <i className="text-apagado">sem nome</i>}</span>
                         <span className="num shrink-0 font-semibold">{o.por ? brl(o.por) : ''}</span>
-                        <span className={`pilula shrink-0 ${SIT[o.situacao] || 'bg-fundo text-apagado'}`} title={o.motivo}>{o.situacao}</span>
+                        <span className={`pilula shrink-0 ${SIT[o.situacao] || 'bg-fundo text-apagado'}`} title={o.motivo}>{o.situacao === 'so_leitura' ? 'só leitura' : o.situacao}</span>
                       </li>
                     ))}
                   </ul>
