@@ -56,8 +56,10 @@ def chaves():
 
 
 def enviar(tipo, titulo, texto, url='/'):
+    from py_vapid import Vapid
     from pywebpush import WebPushException, webpush
     v = chaves()
+    chave_vapid = Vapid.from_pem(v['privada_pem'].encode())  # 30/11: a lib não lê o PEM como texto; passa o objeto
     subs = ler(SUBS, {'itens': []})
     vivos, enviados = [], 0
     for s in subs.get('itens', []):
@@ -67,7 +69,7 @@ def enviar(tipo, titulo, texto, url='/'):
         try:
             webpush(subscription_info=s['assinatura'],
                     data=json.dumps({'title': titulo, 'body': texto, 'url': url, 'tag': tipo}, ensure_ascii=False),
-                    vapid_private_key=v['privada_pem'], vapid_claims={'sub': CONTATO}, ttl=3600)
+                    vapid_private_key=chave_vapid, vapid_claims={'sub': CONTATO}, ttl=3600)
             s['ultimo_envio'] = time.strftime('%Y-%m-%d %H:%M')
             enviados += 1
             vivos.append(s)
