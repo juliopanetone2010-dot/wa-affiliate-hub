@@ -43,7 +43,8 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
         acao: nome,
         itens: escolhidos.map((i) => ({
           chave: i.chave, nome: i.nome, link: i.link, url: i.url, por: i.por, funil: i.funil, origem: modo,
-          loja: i.loja, mlb: i.mlb, asin: i.asin, cupom: i.cupom, de: i.de, foto: i.foto,
+          loja: i.loja, mlb: i.mlb, asin: i.asin, cupom: i.cupom, de: i.de,
+          foto: i.foto?.startsWith('http') ? i.foto : undefined, // a foto do concorrente (/api/foto) não vai para o post
         })),
         ...extra,
       })

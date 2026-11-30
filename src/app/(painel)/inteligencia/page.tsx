@@ -34,6 +34,8 @@ export default async function Inteligencia({ searchParams }: { searchParams: Pro
   const sugestoes: ItemOferta[] = (d?.sugestoes || []).slice(0, 18).map((x: any) => ({
     chave: x.chave, nome: x.nome, loja: x.loja, por: x.menor, funil: x.funil, data: x.ultima, nicho: x.nicho,
     mlb: x.mlb || undefined, asin: x.asin || undefined,
+    // foto do post do concorrente só para mostrar aqui; o card do nosso post usa a foto da loja (não vai no pedido)
+    foto: x.msg_foto ? `/api/foto?m=${encodeURIComponent(x.msg_foto)}` : undefined,
     url: x.mlb ? `https://www.mercadolivre.com.br/p/${x.mlb}` : x.asin ? `https://www.amazon.com.br/dp/${x.asin}` : undefined,
     extra: `${x.motivo}${x.nosso_ultimo ? ` · nosso último: ${x.nosso_ultimo.slice(5)}` : ' · nunca postamos'}`,
   }))

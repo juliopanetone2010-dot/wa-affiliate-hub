@@ -236,7 +236,8 @@ def conv_espelho(funil):
         r = {'ts': ts, 'data': x.get('quando_brt', ''), 'funil': funil, 'grupo': x.get('grupo', ''),
              'loja': x.get('loja') or x.get('dominio') or '', 'nome': x.get('nome', ''), 'por': x.get('por'),
              'de': x.get('de'), 'cupom': x.get('cupom', ''), 'mlb': x.get('mlb'), 'asin': x.get('asin'),
-             'situacao': x.get('situacao', ''), 'motivo': motivo, 'dominio': x.get('dominio', '')}
+             'situacao': x.get('situacao', ''), 'motivo': motivo, 'dominio': x.get('dominio', ''),
+             'msg': x.get('msg') if x.get('tem_foto') else None}
         r['chave'] = chave_produto(r)
         r['nicho'] = nicho_de(r['nome'])
         return r
@@ -655,6 +656,8 @@ def em_alta(horas=6, minimo=2, funil=None):
         p['asin'] = p['asin'] or e['asin']
         if e['loja'] in ('Mercado Livre', 'Amazon'):
             p['loja'] = e['loja']
+        if e.get('msg') and e['ts'] >= p.get('_ts_foto', 0):
+            p['msg_foto'], p['_ts_foto'] = e['msg'], e['ts']
         if e['por'] and (p['menor'] is None or e['por'] < p['menor']):
             p['menor'] = e['por']
         p['ultima'] = max(p['ultima'], e['ts'])
@@ -666,7 +669,7 @@ def em_alta(horas=6, minimo=2, funil=None):
         if len(p['grupos']) < minimo:
             continue
         ult_nosso = nossos.get(p['chave'])
-        out.append({**{k: v for k, v in p.items() if k not in ('grupos', 'situacoes')},
+        out.append({**{k: v for k, v in p.items() if k not in ('grupos', 'situacoes', '_ts_foto')},
                     'n_grupos': len(p['grupos']), 'grupos': sorted(p['grupos'])[:8], 'ultima': ts_brt(p['ultima']),
                     'situacoes': dict(p['situacoes']),
                     'nosso_ultimo': ts_brt(ult_nosso) if ult_nosso else None,
@@ -743,8 +746,14 @@ def ranking(q):
     # sugestões: em alta nos concorrentes, não postado por nós em 48 h; peso extra se o nicho já vende
     peso_nicho = {x['nicho']: x['score'] for x in nichos}
     sugestoes = []
+    # 30/11 Julio: o que já mandei para a fila não pode aparecer de novo (senão eu mando repetido)
+    pedidos = {i.get('chave') for i in prioridade()} | {i.get('chave') for i in fila().get('espelho', [])}
+    for a in acoes()[-150:]:
+        if a.get('status', 'pendente') in ('pendente', 'na fila') and agora() - int(a['id']) / 1000 < 6 * 3600:
+            pedidos |= {i.get('chave') for i in a.get('itens', [])}
+    pedidos.discard(None)
     for p in em_alta(horas=float(q.get('horas', 6)), minimo=2):
-        if p['postamos_48h']:
+        if p['postamos_48h'] or p['chave'] in pedidos:
             continue
         # só o que dá para afiliar (ML e Amazon); Shopee e lojas avulsas ficam de fora
         if not (p.get('mlb') or p.get('asin') or any(k in (p.get('loja') or '').lower() for k in ('mercado', 'amazon'))):
@@ -1058,6 +1067,36 @@ def waha(metodo, caminho, corpo=None, cru=False):
     with urllib.request.urlopen(req, timeout=30) as r:
         b = r.read()
         return b if cru else (json.loads(b) if b else {})
+
+
+def foto_msg(q):
+    """Foto que o concorrente postou junto da oferta (30/11: sugestões sem imagem). Vem do WhatsApp do próprio
+    servidor (a mensagem está nos grupos em que os nossos números estão), guardada em fotos-msg/. Base64 para a dash."""
+    import base64
+    m = str(q.get('m') or '')
+    if not re.fullmatch(r'(true|false)_[\w.@-]+', m):
+        return {'erro': 'mensagem inválida'}
+    pasta = f'{MEU}/fotos-msg'
+    os.makedirs(pasta, exist_ok=True)
+    arq = os.path.join(pasta, re.sub(r'[^\w.-]', '_', m)[-120:])
+    if not os.path.exists(arq):
+        chat = m.split('_')[1]
+        for ses in (sessao_do_robo() or 'conferidos2', 'conferidos2', 'conferidos'):
+            try:
+                d = waha('GET', f'/api/{ses}/chats/{urllib.parse.quote(chat)}/messages/{urllib.parse.quote(m)}?downloadMedia=true')
+                url = ((d or {}).get('media') or {}).get('url') or ''
+                if url:
+                    b = waha('GET', '/' + url.split('/', 3)[3], cru=True)
+                    if b and len(b) > 2000:
+                        open(arq, 'wb').write(b)
+                        break
+            except Exception:  # noqa: BLE001
+                continue
+        else:
+            return {'erro': 'foto não encontrada'}
+    b = open(arq, 'rb').read()
+    mime = 'image/png' if b[:4] == b'\x89PNG' else 'image/webp' if b[8:12] == b'WEBP' else 'image/jpeg'
+    return {'mime': mime, 'b64': base64.b64encode(b).decode()}
 
 
 def sessao_do_robo():
@@ -1391,7 +1430,7 @@ def roi_dia(q):
 
 
 ROTAS_GET = {
-    '/saude': lambda q: saude(), '/resumo': resumo, '/posts': lista_posts, '/fila': lambda q: fila(),
+    '/foto-msg': foto_msg, '/saude': lambda q: saude(), '/resumo': resumo, '/posts': lista_posts, '/fila': lambda q: fila(),
     '/concorrentes': concorrentes, '/em-alta': lambda q: {'itens': em_alta(float(q.get('horas', 6)), int(q.get('minimo', 2)), q.get('funil'))[:80]},
     '/ranking': ranking, '/anuncios': lambda q: anuncios(), '/roi': roi, '/config': lambda q: config(),
     '/membros': lambda q: {'series': serie_membros(int(q.get('dias', 7))), 'grupos': grupos_nossos()},
