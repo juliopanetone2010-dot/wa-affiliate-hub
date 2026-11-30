@@ -979,7 +979,7 @@ def post_acao(corpo):
                 return 409, {'erro': f'pedido repetido: o mesmo pedido de {a.get("quando", "")[11:16]} ainda está {a.get("status", "pendente")}'}
             if agora() - int(a['id']) / 1000 < 120:
                 return 409, {'erro': f'{len(mesmos)} desses produtos já foram pedidos às {a.get("quando", "")[11:16]} (há menos de 2 min)'}
-    campos = ('chave', 'nome', 'link', 'url', 'por', 'de', 'foto', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom', 'via_link')
+    campos = ('chave', 'nome', 'link', 'url', 'por', 'de', 'foto', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom', 'via_link', 'pix', 'preco_pix')
     itens = [{k: i.get(k) for k in campos if i.get(k) not in (None, '')} for i in corpo.get('itens', [])[:50] if isinstance(i, dict)]
     grupos_ok = {g['id'] for g in grupos_nossos()}
     reg = {'id': f'{int(agora() * 1000)}', 'quando': ts_brt(agora()), 'acao': acao,

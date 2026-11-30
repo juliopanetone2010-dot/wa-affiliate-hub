@@ -5,7 +5,7 @@ import Icone from './Icone'
 export type ItemOferta = {
   chave: string; nome: string; foto?: string; loja?: string; por?: number | null; de?: number | null
   desconto?: number | null; cupom?: string; link?: string; url?: string; data?: string; funil?: string
-  origem?: string; grupos?: string[]; favorito?: boolean; nicho?: string; extra?: string; mlb?: string; asin?: string
+  origem?: string; grupos?: string[]; favorito?: boolean; nicho?: string; extra?: string; mlb?: string; asin?: string; pix?: boolean
 }
 type Grupo = { id: string; nome: string }
 
@@ -43,7 +43,7 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
         acao: nome,
         itens: escolhidos.map((i) => ({
           chave: i.chave, nome: i.nome, link: i.link, url: i.url, por: i.por, funil: i.funil, origem: modo,
-          loja: i.loja, mlb: i.mlb, asin: i.asin, cupom: i.cupom, de: i.de,
+          loja: i.loja, mlb: i.mlb, asin: i.asin, cupom: i.cupom, de: i.de, pix: i.pix,
           foto: i.foto?.startsWith('http') ? i.foto : undefined, // a foto do concorrente (/api/foto) não vai para o post
         })),
         ...extra,

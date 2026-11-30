@@ -4,7 +4,7 @@ import { Foto } from './ui'
 
 type Info = {
   ok: boolean; erro?: string; aviso?: string; loja?: string; chave?: string; mlb?: string; asin?: string
-  nome?: string; por?: number | null; de?: number | null; foto?: string; url?: string; desconto?: number; precisa_preco?: boolean
+  nome?: string; por?: number | null; de?: number | null; foto?: string; url?: string; desconto?: number; precisa_preco?: boolean; pix?: boolean
 }
 
 const post = async (rota: string, corpo: unknown) => {
@@ -24,6 +24,8 @@ export default function PostarLink() {
   const [por, setPor] = useState('')
   const [de, setDe] = useState('')
   const [foto, setFoto] = useState('')
+  const [cupom, setCupom] = useState('')
+  const [pix, setPix] = useState(false)
   const [funil, setFunil] = useState('casa')
   const [ocupado, setOcupado] = useState<'' | 'ler' | 'postar' | 'fila'>('')
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
@@ -33,7 +35,7 @@ export default function PostarLink() {
     const d: Info = await post('link', { url })
     setInfo(d)
     if (d.ok) {
-      setNome(d.nome || ''); setPor(d.por ? String(d.por).replace('.', ',') : ''); setDe(d.de ? String(d.de).replace('.', ',') : ''); setFoto(d.foto || '')
+      setPix(!!d.pix); setCupom(''); setNome(d.nome || ''); setPor(d.por ? String(d.por).replace('.', ',') : ''); setDe(d.de ? String(d.de).replace('.', ',') : ''); setFoto(d.foto || '')
     }
     setOcupado('')
   }
@@ -48,7 +50,8 @@ export default function PostarLink() {
     if (acao === 'postar_agora' && !confirm(`Postar agora nos grupos ${funil === 'casa' ? 'Casa' : 'Mercado'}?\n\n${nome}\n${brl(pv)}`)) return
     setOcupado(acao === 'postar_agora' ? 'postar' : 'fila'); setMsg(null)
     const item = { chave: info.chave, mlb: info.mlb || info.asin, asin: info.asin, nome: nome.trim(), url: info.url, por: pv,
-      de: dv > pv ? dv : undefined, foto: foto.trim(), funil, origem: 'garimpo', loja: info.loja, via_link: true }
+      de: dv > pv ? dv : undefined, foto: foto.trim(), funil, origem: 'garimpo', loja: info.loja, via_link: true,
+      pix, cupom: cupom.trim() || undefined }
     const d = await post('acao', { acao, itens: [item] })
     setMsg(d.ok ? { ok: true, t: acao === 'postar_agora' ? 'Pedido enviado: o servidor posta em até 1 minuto. Acompanhe em Ações.' : 'Foi para a fila do espelho. Acompanhe em Fila.' }
       : { ok: false, t: d.erro || 'não deu certo' })
@@ -84,6 +87,18 @@ export default function PostarLink() {
                 <input id="de" value={de} onChange={(e) => setDe(e.target.value)} inputMode="decimal" className="campo numero mt-1 w-full" />
               </div>
             </div>
+            {/* 30/11 Julio: "sempre posta o menor valor, seja com cupom ou Pix, e coloca o cupom" */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="cupom" className="rotulo">Cupom (se tiver)</label>
+                <input id="cupom" value={cupom} onChange={(e) => setCupom(e.target.value.toUpperCase())} placeholder="ex.: KEKMELI" className="campo mt-1 w-full font-mono" />
+              </div>
+              <label className="mt-6 flex cursor-pointer items-center gap-2 text-sm">
+                <input type="checkbox" checked={pix} onChange={(e) => setPix(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
+                Preço é no Pix
+              </label>
+            </div>
+            <p className="-mt-1 text-[11px] text-apagado">Use sempre o menor preço (Pix ou com cupom). Se o preço que o concorrente postou for com cupom, digite esse preço e o cupom: o post sai “Por R$ X” + “Use o cupom”.</p>
             <div>
               <label htmlFor="foto" className="rotulo">Foto (endereço da imagem)</label>
               <input id="foto" value={foto} onChange={(e) => setFoto(e.target.value)} placeholder="https://..." className="campo mt-1 w-full" />
@@ -115,7 +130,8 @@ export default function PostarLink() {
             </div>
             <p className="font-semibold">{nome || 'nome do produto'}</p>
             {dv > pv && <p className="text-[#667]"><s>{brl(dv)}</s>{desconto ? ` · ${desconto}% off` : ''}</p>}
-            <p className="font-bold">{pv > 0 ? brl(pv) : 'R$ —'}</p>
+            <p className="font-bold">{pv > 0 ? brl(pv) : 'R$ —'}{pix ? ' no Pix' : ''}</p>
+            {cupom.trim() && <p>🎟️ Use o cupom: <b>{cupom.trim()}</b></p>}
             <p className="mt-1 break-all text-[#027eb5]">{amazon ? 'amazon.com.br/dp/… ?tag=conferidosgrupo-20' : 'meli.la/… (nosso link)'}</p>
             <p className="mt-2 text-[11px] text-[#667]">O texto final segue o mesmo modelo dos posts do robô.</p>
           </div>

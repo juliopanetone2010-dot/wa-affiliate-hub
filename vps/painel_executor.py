@@ -253,10 +253,14 @@ def postar_garimpo(i, janela_min=10):
     else:
         af = c.get('ML_AFILIADO_PARAMS') or 'matt_word=juliopanetone2010&matt_tool=29326156'
         link = f"{i['url']}?{af}"
-    texto = eg.texto_post(loja, i.get('nome', ''), por, de, '', link, False)
+    pix = bool(i.get('pix'))
+    if i.get('preco_pix') and float(i['preco_pix']) < por:  # sempre o menor preço (30/11 Julio)
+        por, pix = float(i['preco_pix']), True
+    cupom = str(i.get('cupom') or '').strip()[:30]
+    texto = eg.texto_post(loja, i.get('nome', ''), por, de, cupom, link, pix)
     reg = {'loja': loja, 'fonte': 'link-painel' if i.get('via_link') else 'garimpo-painel', 'asin': i.get('asin'), 'termo': r.termo_do_nome(c, i.get('nome', '')) or 'achadinho',
-           'url_produto': i['url'], 'link': link, 'nome': i.get('nome', ''), 'de': de or por, 'por': por, 'pix': False,
-           'desconto_pct': round(100 * (de - por) / de, 1) if de > por else 0, 'cupom': None, 'pid': i.get('mlb'),
+           'url_produto': i['url'], 'link': link, 'nome': i.get('nome', ''), 'de': de or por, 'por': por, 'pix': pix,
+           'desconto_pct': round(100 * (de - por) / de, 1) if de > por else 0, 'cupom': cupom or None, 'pid': i.get('mlb'),
            'preco_visto_brt': agora().strftime('%Y-%m-%d %H:%M'), 'reconferido_api': False,
            'regra': '30/11 Julio: garimpo na hora pela dash (preço da Central de Afiliados do ML na hora do post)'}
     ok = r.publicar(c, reg, texto, i.get('foto') or '', i.get('mlb') or i.get('chave') or 'garimpo')

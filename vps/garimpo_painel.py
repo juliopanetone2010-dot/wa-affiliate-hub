@@ -42,16 +42,19 @@ def _card(card):
     de = (preco.get('previous_price') or {}).get('value')
     if not por:
         return None
-    # "40% OFF no Pix" / "com Saldo no Mercado Pago": o preço grande só vale nessa condição. Usamos o preço normal
-    # (cartão, o "ou R$ X em 10x" do parcelamento), que é o que o robô sempre posta; o do Pix fica só de informação.
+    # 30/11 Julio: "sempre posta o menor valor" -> no Pix vale o preço do Pix (o post diz "no Pix"). "Com Saldo no
+    # Mercado Pago" não é para todo mundo: aí fica o preço normal (cartão, o total do parcelamento).
     rotulo = ((preco.get('discount_label') or {}).get('text') or '')
-    por_pix = None
+    por_pix, pix = None, False
     if re.search(r'pix|saldo|mercado pago', rotulo, re.I):
         total = next((v.get('price', {}).get('value') for v in (preco.get('installments') or {}).get('values') or []
                       if v.get('key') == 'price_total'), None)
-        if not total:
-            return None  # sem o preço normal não dá para postar com segurança
-        por_pix, por = por, total
+        if 'pix' in rotulo.lower():
+            por_pix, pix = por, True
+        else:
+            if not total:
+                return None  # sem o preço normal não dá para postar com segurança
+            por_pix, por = por, total
     titulo = _comp(card, 'title').get('text', '')
     com = ''
     for c in card.get('components') or []:
@@ -69,7 +72,7 @@ def _card(card):
         'desconto': round(100 * (de - por) / de, 1) if de and de > por else 0.0, 'comissao_pct': pct_com,
         'vendidos': (re.search(r'Mais de ([\d.]+(?:mil)?)', vend) or [None, ''])[1], 'foto': foto,
         'url': f'https://produto.mercadolivre.com.br/MLB-{num}-_JM' if num else url, 'url_catalogo': url.split('?')[0],
-        'loja': 'Mercado Livre', 'preco_pix': float(por_pix) if por_pix and 'pix' in rotulo.lower() else None,
+        'loja': 'Mercado Livre', 'pix': pix, 'preco_pix': float(por_pix) if por_pix and 'pix' in rotulo.lower() else None,
         'preco_saldo': float(por_pix) if por_pix and 'pix' not in rotulo.lower() else None, 'condicao': rotulo,
     }
 
