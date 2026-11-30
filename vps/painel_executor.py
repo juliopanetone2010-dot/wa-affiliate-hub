@@ -539,13 +539,30 @@ def rodar_prioridade(estado):
 INTERAGIR = f'{MEU}/interagir.json'
 INTER_ESTADO = f'{MEU}/interagir-estado{SUF}.json'
 TEXTO_PADRAO = {
-    'casa': '📣 *Pessoal, o que vocês estão procurando pra casa?*\n\nResponde aqui embaixo com o produto que você quer '
-            'comprar (ex.: air fryer, ventilador, jogo de panelas, lava e seca). Daqui a {espera} minutos eu garimpo as '
-            'melhores ofertas do que vocês pedirem e posto aqui no grupo! 🛒',
-    'acai': '📣 *Pessoal, o que vocês querem de mercado?*\n\nResponde aqui embaixo com o que você está precisando '
-            '(ex.: café, fralda, sabão em pó, papel higiênico). Daqui a {espera} minutos eu garimpo as melhores ofertas '
-            'do que vocês pedirem e posto aqui no grupo! 🛒',
+    'casa': '📣 *Pessoal, o que vocês estão procurando pra casa?*\n\nVota na enquete aqui embaixo 👇 Daqui a {espera} '
+            'minutos eu garimpo as melhores ofertas do que tiver mais voto e posto aqui no grupo! 🛒',
+    'acai': '📣 *Pessoal, o que vocês querem de mercado?*\n\nVota na enquete aqui embaixo 👇 Daqui a {espera} minutos eu '
+            'garimpo as melhores ofertas do que tiver mais voto e posto aqui no grupo! 🛒',
 }
+# 30/11 Julio: "cria a enquete e vê o que a galera votou ... lê depois de 30 min via servidor". Os grupos são só-admin,
+# então a resposta é por enquete (membro vota mesmo com o grupo fechado). Cada opção tem o termo de busca do garimpo.
+ENQUETE_PADRAO = {
+    'casa': {'pergunta': 'O que você quer que eu procure em oferta agora? Pode marcar mais de uma 👇', 'opcoes': [
+        {'nome': '❄️ Ar-condicionado', 'busca': 'ar condicionado split inverter'}, {'nome': '🌀 Ventilador', 'busca': 'ventilador'},
+        {'nome': '🍟 Air fryer', 'busca': 'air fryer'}, {'nome': '🧊 Geladeira', 'busca': 'geladeira frost free'},
+        {'nome': '🧺 Máquina de lavar', 'busca': 'lavadora de roupas'}, {'nome': '📺 Smart TV', 'busca': 'smart tv'},
+        {'nome': '🍳 Panelas', 'busca': 'jogo de panelas'}, {'nome': '🤖 Robô aspirador', 'busca': 'robô aspirador'},
+        {'nome': '☕ Cafeteira', 'busca': 'cafeteira'}, {'nome': '🔧 Ferramentas', 'busca': 'parafusadeira'},
+        {'nome': '🛏️ Cama e banho', 'busca': 'jogo de lençol'}, {'nome': '📱 Celular', 'busca': 'smartphone'}]},
+    'mercado': {'pergunta': 'O que você quer que eu procure em oferta agora? Pode marcar mais de uma 👇', 'opcoes': [
+        {'nome': '☕ Café', 'busca': 'café'}, {'nome': '👶 Fralda', 'busca': 'fralda'},
+        {'nome': '🧺 Sabão e amaciante', 'busca': 'sabão para roupas'}, {'nome': '🧻 Papel higiênico', 'busca': 'papel higiênico'},
+        {'nome': '🍺 Cerveja', 'busca': 'cerveja'}, {'nome': '🍫 Chocolate', 'busca': 'chocolate'},
+        {'nome': '🫒 Azeite e óleo', 'busca': 'azeite'}, {'nome': '🪥 Higiene', 'busca': 'creme dental'},
+        {'nome': '🐶 Ração', 'busca': 'ração para cães'}, {'nome': '🥛 Leite', 'busca': 'leite em pó'},
+        {'nome': '🧽 Limpeza', 'busca': 'detergente'}, {'nome': '💪 Suplementos', 'busca': 'whey protein'}]},
+}
+VOTOS = f'{MEU}/votos.jsonl'
 LIXO_RESPOSTA = re.compile(r'https?://|^\W*$|^(ok|blz|vlw|obg|obrigad[oa]|kkk+|haha+|sim|nao|não|bom dia|boa tarde|boa noite|oi|ola|olá|amem|amém)\W*$', re.I)
 
 
@@ -554,7 +571,8 @@ def interagir_cfg():
     return {'ativo': bool(c.get('ativo')), 'horarios': c.get('horarios') or ['11:00', '19:00'],
             'espera_min': int(c.get('espera_min') or 30), 'max_posts': int(c.get('max_posts') or 5),
             'desconto_min': float(c.get('desconto_min') or 20), 'marcar_todos': c.get('marcar_todos', True) is not False,
-            'funis': c.get('funis') or {'casa': True, 'mercado': True}, 'textos': c.get('textos') or {}}
+            'funis': c.get('funis') or {'casa': True, 'mercado': True}, 'textos': c.get('textos') or {},
+            'enquetes': c.get('enquetes') or {}}
 
 
 def _participantes(gid):
@@ -574,15 +592,53 @@ def _perguntar(cfg, rid, agora_):
         corpo = {'session': r.SESSAO, 'chatId': g['id'], 'text': texto}
         if cfg['marcar_todos']:
             corpo['mentions'] = _participantes(g['id'])  # marca todo mundo sem escrever os números (menção oculta)
+        enq = cfg['enquetes'].get(NOME_FUNIL) or ENQUETE_PADRAO.get(NOME_FUNIL, ENQUETE_PADRAO['casa'])
         try:
-            resp = r.api('POST', '/api/sendText', corpo) or {}
-            enviados[g['id']] = {'nome': g.get('nome', ''), 'msg': (resp.get('id') if isinstance(resp, dict) else '') or ''}
+            r.api('POST', '/api/sendText', corpo, timeout=60)
+            time.sleep(4)
+            resp = r.api('POST', '/api/sendPoll', {'session': r.SESSAO, 'chatId': g['id'], 'poll': {
+                'name': enq['pergunta'], 'options': [o['nome'] for o in enq['opcoes']][:12], 'multipleAnswers': True}}, timeout=60) or {}
+            pid = (resp.get('id') if isinstance(resp, dict) else '') or ''
+            enviados[g['id']] = {'nome': g.get('nome', ''), 'msg': pid, 'enquete_id': pid.split('_')[2] if pid.count('_') >= 2 else pid,
+                                 'opcoes': enq['opcoes']}
         except Exception as e:  # noqa: BLE001
             enviados[g['id']] = {'nome': g.get('nome', ''), 'erro': str(e)[:150]}
         time.sleep(3)
     r.log(f'painel: interagir {NOME_FUNIL}: pergunta enviada em {sum(1 for x in enviados.values() if "erro" not in x)} grupo(s)')
     return {'id': rid, 'ts': time.time(), 'quando': agora_.strftime('%Y-%m-%d %H:%M'), 'status': 'aguardando',
             'grupos': enviados, 'texto': texto}
+
+
+def _ler_votos(x):
+    """Votos da enquete desta rodada (webhook poll.vote -> votos.jsonl). Vale o último voto de cada pessoa."""
+    import collections
+    ids = {g.get('enquete_id') for g in x['grupos'].values() if g.get('enquete_id')}
+    busca = {}
+    for g in x['grupos'].values():
+        for o in g.get('opcoes') or []:
+            busca[o['nome']] = o['busca']
+    ultimo = {}
+    try:
+        with open(VOTOS, encoding='utf-8') as f:
+            for l in f:
+                try:
+                    v = json.loads(l)
+                except Exception:
+                    continue
+                eid = str(v.get('enquete') or '')
+                if v.get('t', 0) < x['ts'] or not any(i and i in eid for i in ids):
+                    continue
+                ultimo[(eid, v.get('quem'))] = v.get('opcoes') or []
+    except FileNotFoundError:
+        pass
+    votos = collections.Counter()
+    for ops in ultimo.values():
+        for o in ops:
+            nome = o.get('name') if isinstance(o, dict) else o
+            if nome in busca:
+                votos[busca[nome]] += 1
+    nomes = {b: n for n, b in busca.items()}
+    return votos, [{'opcao': nomes.get(b, b), 'votos': n} for b, n in votos.most_common()], len(ultimo)
 
 
 def _ler_respostas(x):
@@ -619,7 +675,7 @@ def _responder_e_postar(cfg, x, pedidos):
     top = [t for t, _ in pedidos.most_common(cfg['max_posts'])]
     x['pedidos'] = pedidos.most_common(15)
     if not top:
-        x['status'], x['resultado'] = 'sem pedidos', 'ninguém respondeu com um produto'
+        x['status'], x['resultado'] = 'sem votos', 'ninguém votou na enquete'
         return
     res = gp.garimpar(top, desconto_min=cfg['desconto_min'], por_termo=3, ignorar_min=60)
     escolhidos, vistos = [], set()
@@ -630,7 +686,7 @@ def _responder_e_postar(cfg, x, pedidos):
             escolhidos.append(it)
     achou = [i['termo'] for i in escolhidos]
     faltou = [t for t in top if t not in achou]
-    aviso = '🔎 *Anotado!* Vocês pediram: ' + ', '.join(top) + '.'
+    aviso = '🗳️ *Resultado da enquete:* ' + ', '.join(f'{p["opcao"]} ({p["votos"]})' for p in x.get('placar', [])[:len(top)]) + '.'
     aviso += ('\n\nAs ofertas saem aqui nos próximos minutos 👇' if escolhidos else '')
     if faltou:
         aviso += f'\n\nAgora não achei desconto bom para: {", ".join(faltou)}. Fico de olho!'
@@ -671,8 +727,8 @@ def rodar_interagir():
             mudou = True
     for x in est['rodadas']:
         if x['status'] == 'aguardando' and time.time() - x['ts'] >= cfg['espera_min'] * 60:
-            pedidos, respostas = _ler_respostas(x)
-            x['respostas'] = respostas[:60]
+            pedidos, placar, pessoas = _ler_votos(x)
+            x['placar'], x['votantes'] = placar, pessoas
             _responder_e_postar(cfg, x, pedidos)
             mudou = True
     if mudou:

@@ -1069,6 +1069,21 @@ def waha(metodo, caminho, corpo=None, cru=False):
         return b if cru else (json.loads(b) if b else {})
 
 
+def post_waha_evento(corpo):
+    """Webhook do WAHA (30/11): votos de enquete chegam só como evento poll.vote. Guarda em votos.jsonl."""
+    ev = corpo.get('event') or ''
+    if ev not in ('poll.vote', 'poll.vote.failed'):
+        return 200, {'ok': True, 'ignorado': ev}
+    pl = corpo.get('payload') or {}
+    voto, enq = pl.get('vote') or {}, pl.get('poll') or {}
+    reg = {'t': agora(), 'evento': ev, 'sessao': corpo.get('session'), 'enquete': enq.get('id'), 'chat': enq.get('to') or voto.get('to'),
+           'quem': voto.get('participant') or voto.get('from'), 'opcoes': voto.get('selectedOptions') or [],
+           'ts': voto.get('timestamp')}
+    with open(f'{MEU}/votos.jsonl', 'a', encoding='utf-8') as f:
+        f.write(json.dumps(reg, ensure_ascii=False) + '\n')
+    return 200, {'ok': True}
+
+
 def interagir(q=None):
     cfg = ler_json(f'{MEU}/interagir.json', {}) or {}
     rodadas = []
@@ -1081,7 +1096,8 @@ def interagir(q=None):
     return {'config': {'ativo': bool(cfg.get('ativo')), 'horarios': cfg.get('horarios') or ['11:00', '19:00'],
                        'espera_min': int(cfg.get('espera_min') or 30), 'max_posts': int(cfg.get('max_posts') or 5),
                        'desconto_min': float(cfg.get('desconto_min') or 20), 'marcar_todos': cfg.get('marcar_todos', True) is not False,
-                       'funis': cfg.get('funis') or {'casa': True, 'mercado': True}, 'textos': cfg.get('textos') or {}},
+                       'funis': cfg.get('funis') or {'casa': True, 'mercado': True}, 'textos': cfg.get('textos') or {},
+                       'enquetes': cfg.get('enquetes') or {}},
             'rodadas': rodadas[:20]}
 
 
@@ -1094,7 +1110,11 @@ def post_interagir(corpo):
             'desconto_min': max(5, min(80, float(corpo.get('desconto_min') or cfg.get('desconto_min') or 20))),
             'marcar_todos': bool(corpo.get('marcar_todos', cfg.get('marcar_todos', True))),
             'funis': {k: bool(v) for k, v in (corpo.get('funis') or cfg.get('funis') or {'casa': True, 'mercado': True}).items() if k in ('casa', 'mercado')},
-            'textos': {k: str(v)[:700] for k, v in (corpo.get('textos') or cfg.get('textos') or {}).items() if k in ('casa', 'mercado') and str(v).strip()}}
+            'textos': {k: str(v)[:700] for k, v in (corpo.get('textos') or cfg.get('textos') or {}).items() if k in ('casa', 'mercado') and str(v).strip()},
+            'enquetes': {k: {'pergunta': str((v or {}).get('pergunta') or '')[:250],
+                             'opcoes': [{'nome': str(o.get('nome') or '')[:90], 'busca': str(o.get('busca') or o.get('nome') or '')[:60]}
+                                        for o in ((v or {}).get('opcoes') or []) if isinstance(o, dict) and str(o.get('nome') or '').strip()][:12]}
+                         for k, v in (corpo.get('enquetes') or cfg.get('enquetes') or {}).items() if k in ('casa', 'mercado')}}
     gravar_json(f'{MEU}/interagir.json', novo)
     log_linha(f"painel: interagir {'ligado' if novo['ativo'] else 'desligado'} ({', '.join(novo['horarios'])})")
     return 200, {'ok': True, 'config': novo}
@@ -1588,7 +1608,7 @@ ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: what
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
               '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar,
               '/piloto': post_piloto, '/push': post_push, '/link': post_link,
-              '/cancelar': post_cancelar, '/interagir': post_interagir}
+              '/cancelar': post_cancelar, '/interagir': post_interagir, '/waha-evento': post_waha_evento}
 
 
 class H(BaseHTTPRequestHandler):
