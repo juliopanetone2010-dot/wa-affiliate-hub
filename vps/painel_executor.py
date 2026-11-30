@@ -582,7 +582,9 @@ def interagir_cfg():
 def _participantes(gid):
     try:
         ps = r.api('GET', f'/api/{r.SESSAO}/groups/{gid}/participants') or []
-        return [p.get('id') if isinstance(p, dict) else p for p in ps if (p.get('id') if isinstance(p, dict) else p)]
+        # o WAHA (GOWS) devolve cada pessoa em 'JID' (às vezes 'id'); sem isso a menção ia vazia (30/11)
+        ids = [(p.get('JID') or p.get('id') or p.get('PhoneNumber')) if isinstance(p, dict) else p for p in ps]
+        return sorted({i for i in ids if i})
     except Exception:  # noqa: BLE001
         return []
 
