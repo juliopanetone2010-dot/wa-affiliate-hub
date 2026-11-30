@@ -1593,7 +1593,7 @@ def post_push(corpo):
     arq = f'{MEU}/push-assinaturas.json'
     subs = ler_json(arq, {'itens': []}) or {'itens': []}
     acao = corpo.get('acao')
-    tipos = [t for t in (corpo.get('tipos') or []) if t in ('vendas', 'numeros', 'piloto')]
+    tipos = [t for t in (corpo.get('tipos') or []) if t in ('vendas', 'numeros', 'piloto', 'conexoes')]
     if acao == 'assinar':
         a = corpo.get('assinatura') or {}
         if not str(a.get('endpoint', '')).startswith('https://') or not (a.get('keys') or {}).get('p256dh'):

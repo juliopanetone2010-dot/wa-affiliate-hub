@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { ativarAvisos, nomeAparelho } from '@/lib/avisos'
 
 type Aparelho = { id: string; nome: string; tipos: string[]; desde?: string; ultimo_envio?: string }
 const TIPOS: [string, string, string][] = [
@@ -28,20 +29,20 @@ export default function Notificacoes() {
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
     const instalado = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) setSuporte(ios && !instalado ? 'ios-instalar' : 'nao')
-    setNome(ios ? 'iPhone' : /android/i.test(navigator.userAgent) ? 'Android' : 'Computador')
+    setNome(nomeAparelho())
   }, [])
 
   async function ativar() {
     if (!info?.chave) return
     setOcupado(true); setMsg('')
     try {
-      const perm = await Notification.requestPermission()
-      if (perm !== 'granted') { setMsg('Permissão negada. Libere as notificações do site nas configurações do navegador.'); return }
-      const reg = await navigator.serviceWorker.register('/sw.js')
-      await navigator.serviceWorker.ready
-      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(info.chave) }))
-      const r = await post({ acao: 'assinar', assinatura: sub.toJSON(), tipos: ['vendas', 'numeros', 'conexoes'], nome })
-      setMsg(r.ok ? 'Ativado neste aparelho. Mande um teste para conferir.' : 'O servidor não aceitou a assinatura.')
+      const r = await ativarAvisos()  // um toque: permissão, cadastro do aparelho com os 3 tipos e teste
+      if (r.ok && nome.trim() && nome.trim() !== nomeAparelho()) {
+        const reg = await navigator.serviceWorker.getRegistration('/sw.js')
+        const sub = await reg?.pushManager.getSubscription()
+        if (sub) await post({ acao: 'assinar', assinatura: sub.toJSON(), tipos: ['vendas', 'numeros', 'conexoes'], nome: nome.trim() })
+      }
+      setMsg(r.msg)
       carregar()
     } catch (e) {
       setMsg(`Não deu: ${e instanceof Error ? e.message : e}`)
@@ -71,7 +72,7 @@ export default function Notificacoes() {
             <p className="text-sm text-apagado">No Android, abra no Chrome e toque abaixo. No iPhone, antes adicione a dash à Tela de Início (Safari › Compartilhar › Adicionar à Tela de Início) e abra pelo ícone.</p>
             <div className="flex flex-wrap gap-2">
               <input value={nome} onChange={(e) => setNome(e.target.value)} className="campo w-48" aria-label="Nome do aparelho" placeholder="nome do aparelho" />
-              <button className="botao-pri h-11" disabled={ocupado || !info?.chave} onClick={ativar}>{ocupado ? 'Ativando…' : 'Ativar notificações'}</button>
+              <button className="botao-pri h-11" disabled={ocupado || !info?.chave} onClick={ativar}>{ocupado ? 'Ativando…' : 'Ativar e cadastrar este aparelho'}</button>
               <button className="botao-sec h-11" onClick={async () => { const r = await post({ acao: 'testar' }); const j = await r.json(); setMsg(`Teste enviado para ${j.enviados || 0} aparelho(s).`) }}>Mandar teste</button>
             </div>
           </div>

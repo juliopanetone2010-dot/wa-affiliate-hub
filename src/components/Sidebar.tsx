@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Icone from './Icone'
+import AtivarAvisos from './AtivarAvisos'
 
 // Menu na lateral (30/11 Julio: "prefiro as opções do lado"), no estilo do desenho: painel branco, item ativo escuro
 // com ícone lima. No celular vira uma faixa de pílulas no topo.
@@ -27,7 +28,7 @@ export const MENU = [
   { titulo: 'Sistema', itens: [
     { href: '/numeros', nome: 'Números', icone: 'pessoas' },
     { href: '/conexoes', nome: 'Conexões', icone: 'link' },
-    { href: '/notificacoes', nome: 'Avisos', icone: 'alerta' },
+    { href: '/notificacoes', nome: 'Avisos', icone: 'sino' },
     { href: '/sistema', nome: 'Saúde', icone: 'sistema' },
   ] },
 ]
@@ -110,6 +111,7 @@ export default function Sidebar() {
               )
             })}
           </nav>
+          <AtivarAvisos modo="sino" />
         </div>
       </header>
     </>

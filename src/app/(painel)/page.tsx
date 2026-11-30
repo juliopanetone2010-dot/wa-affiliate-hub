@@ -89,13 +89,13 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
                 <div className="num numero whitespace-nowrap text-[clamp(34px,3.4vw,50px)] leading-none">{v ? brl(v.comissao) : '—'}</div>
                 {/* 30/11 Julio: "coloca pra eu ver a receita da amazon e ml" */}
                 <div className="mt-4 space-y-2 text-xs">
-                  <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2">
-                    <span className="text-lima">● Mercado Livre</span>
-                    <span className="text-right"><b className="numero text-sm text-white">{brl(v?.por_loja?.ml?.comissao || 0)}</b><span className="block text-[10.5px] text-slate-400">vendeu {brl(v?.por_loja?.ml?.receita || 0)} · diretas {brl(v?.por_tipo?.DIRECT || 0)} · indiretas {brl(v?.por_tipo?.INDIRECT || 0)}</span></span>
+                  <div className="rounded-2xl bg-white/5 px-3 py-2">
+                    <div className="flex items-baseline justify-between gap-3"><span className="whitespace-nowrap text-lima">● Mercado Livre</span><b className="numero text-sm text-white">{brl(v?.por_loja?.ml?.comissao || 0)}</b></div>
+                    <span className="block text-[10.5px] text-slate-400"><span>vendeu {brl(v?.por_loja?.ml?.receita || 0)} · diretas {brl(v?.por_tipo?.DIRECT || 0)} · indiretas {brl(v?.por_tipo?.INDIRECT || 0)}</span></span>
                   </div>
-                  <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2">
-                    <span className="text-amber-300">● Amazon</span>
-                    <span className="text-right"><b className="numero text-sm text-white">{brl(v?.por_loja?.amazon?.comissao || 0)}</b><span className="block text-[10.5px] text-slate-400">grupos {brl(v?.por_loja?.amazon?.comissao_grupo || 0)} · other {brl(v?.por_loja?.amazon?.comissao_other || 0)} · enviados {brl(v?.por_loja?.amazon?.receita || 0)}{v?.por_loja?.amazon?.pedidos ? ` · ${v.por_loja.amazon.pedidos} pedidos (${brl(v.por_loja.amazon.receita_pedida || 0)})` : ''}</span></span>
+                  <div className="rounded-2xl bg-white/5 px-3 py-2">
+                    <div className="flex items-baseline justify-between gap-3"><span className="whitespace-nowrap text-amber-300">● Amazon</span><b className="numero text-sm text-white">{brl(v?.por_loja?.amazon?.comissao || 0)}</b></div>
+                    <span className="block text-[10.5px] text-slate-400"><span>grupos {brl(v?.por_loja?.amazon?.comissao_grupo || 0)} · other {brl(v?.por_loja?.amazon?.comissao_other || 0)} · enviados {brl(v?.por_loja?.amazon?.receita || 0)}{v?.por_loja?.amazon?.pedidos ? ` · ${v.por_loja.amazon.pedidos} pedidos (${brl(v.por_loja.amazon.receita_pedida || 0)})` : ''}</span></span>
                   </div>
                 </div>
               </div>
