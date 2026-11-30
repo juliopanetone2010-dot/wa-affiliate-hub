@@ -4,6 +4,7 @@ import { Barras } from '@/components/graficos'
 import ImportarComissoes from '@/components/ImportarComissoes'
 import GastoManual from '@/components/GastoManual'
 import Periodo from '@/components/Periodo'
+import FiltroGrupo from '@/components/FiltroGrupo'
 import { brl, diaHoje, num, pct } from '@/lib/formato'
 import { Funil, Ranking, Rosca } from '@/components/Analise'
 
@@ -12,7 +13,7 @@ const STATUS: Record<string, string> = { IN_REVIEW: 'em análise', APPROVED: 'ap
 export default async function Roi({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams
   const periodo = sp.periodo || '7d'
-  const qs = sp.dia ? `dia=${sp.dia}` : `periodo=${periodo}`
+  const qs = (sp.dia ? `dia=${sp.dia}` : `periodo=${periodo}`) + (sp.grupo ? `&grupo=${encodeURIComponent(sp.grupo)}` : '')
   const [s, dd, am] = await Promise.all([painelSeguro('roi?dias=30'), painelSeguro(`roi-dia?${qs}`), painelSeguro(`anuncios-meta?${qs}`)])
   const dados = s.dados
   const d = dd.dados
@@ -35,15 +36,17 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
     <>
       <Cabecalho titulo="ROI e comissões" sub={`Comissão do Mercado Livre (API do painel, atualiza a cada 30 min) contra gasto do Meta Ads · ${janela}`}
         ajuda="Comissão: vem sozinha do painel de afiliados do Mercado Livre (vendas diretas = compraram o produto do link; indiretas = compraram outra coisa depois do clique). Gasto: Meta Ads pela API. ROI = (comissão − gasto) ÷ gasto. EPC = comissão por clique no link do ML. Escolha um dia para ver cada venda daquele dia. Amazon não tem API e bloqueia o servidor: a comissão dela entra pelo CSV, no fim da página.">
-        <Periodo base="/roi" periodo={periodo} dia={sp.dia} />
+        <Periodo base="/roi" periodo={periodo} dia={sp.dia} grupo={sp.grupo} />
       </Cabecalho>
       <Aviso erro={dd.erro || s.erro} />
+      <FiltroGrupo base="/roi" grupos={d?.grupos || []} atual={sp.grupo} params={sp} />
+      {sp.grupo && <p className="-mt-2 mb-4 text-xs text-apagado">Com um grupo escolhido: investimento = anúncios que levaram gente para ele; entradas e posts são dele. A comissão do ML é do total, porque todos os grupos usam o mesmo link de afiliado.</p>}
       {d && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <Stat rotulo="Comissão" valor={brl(d.comissao)} icone="dinheiro"
               detalhe={<span>diretas {brl(d.por_tipo?.DIRECT || 0)} · indiretas {brl(d.por_tipo?.INDIRECT || 0)}</span>} />
-            <Stat rotulo="Gasto em anúncios" valor={brl(d.gasto)} icone="anuncio" tom="rosa" detalhe={<span>{temMeta ? 'Meta Ads (API)' : 'lançado à mão'}</span>} />
+            <Stat rotulo="Investimento em anúncios" valor={brl(d.gasto)} icone="anuncio" tom="rosa" detalhe={<span>{temMeta ? 'Meta Ads (API)' : 'lançado à mão'}</span>} />
             <StatEscuro rotulo="Lucro · ROI" valor={brl(d.lucro)} detalhe={<span>ROI {d.roi_pct == null ? '—' : `${Math.round(d.roi_pct)}%`} · (comissão − gasto) ÷ gasto</span>} />
             <Stat rotulo="EPC (comissão por clique)" valor={d.epc == null ? '—' : brl(d.epc)} icone="seta" tom="indigo" detalhe={<span>{num(d.cliques_ml)} cliques nos links do ML</span>} />
             <Stat rotulo="Comissão por post" valor={d.comissao_por_post == null ? '—' : brl(d.comissao_por_post)} icone="envio" tom="ambar"
@@ -95,8 +98,8 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Secao titulo="Comissão por dia (30 dias)" sub="Passe o mouse para ver o valor do dia">
           <Barras moeda destaque dados={linhas} x="dia" series={[
-            { chave: 'comissao_ml', nome: 'Mercado Livre', cor: '#0f9f73' },
-            { chave: 'comissao_amazon', nome: 'Amazon', cor: '#4f5bd5' },
+            { chave: 'comissao_ml', nome: 'Mercado Livre', cor: '#18181b' },
+            { chave: 'comissao_amazon', nome: 'Amazon', cor: '#a3d317' },
           ]} />
         </Secao>
         <Secao titulo="Gasto em anúncios por dia (30 dias)" sub={temMeta ? 'Meta Ads, conta inteira' : 'Meta não conectado: gasto lançado à mão'}>

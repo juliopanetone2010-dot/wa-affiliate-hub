@@ -236,10 +236,14 @@ def postar_garimpo(i, janela_min=10):
     if r.status_sessao() != 'WORKING':
         return False, 'sessão do WhatsApp fora do ar'
     por, de = float(i['por']), float(i.get('de') or 0)
-    af = c.get('ML_AFILIADO_PARAMS') or 'matt_word=juliopanetone2010&matt_tool=29326156'
-    link = f"{i['url']}?{af}"
-    texto = eg.texto_post('Mercado Livre', i.get('nome', ''), por, de, '', link, False)
-    reg = {'loja': 'Mercado Livre', 'fonte': 'garimpo-painel', 'termo': r.termo_do_nome(c, i.get('nome', '')) or 'achadinho',
+    loja = 'Amazon' if 'amazon.' in i['url'] else 'Mercado Livre'
+    if loja == 'Amazon':
+        link = i['url'].split('?')[0] + '?tag=' + (c.get('TAG_AMAZON') or 'conferidosgrupo-20')
+    else:
+        af = c.get('ML_AFILIADO_PARAMS') or 'matt_word=juliopanetone2010&matt_tool=29326156'
+        link = f"{i['url']}?{af}"
+    texto = eg.texto_post(loja, i.get('nome', ''), por, de, '', link, False)
+    reg = {'loja': loja, 'fonte': 'link-painel' if i.get('via_link') else 'garimpo-painel', 'asin': i.get('asin'), 'termo': r.termo_do_nome(c, i.get('nome', '')) or 'achadinho',
            'url_produto': i['url'], 'link': link, 'nome': i.get('nome', ''), 'de': de or por, 'por': por, 'pix': False,
            'desconto_pct': round(100 * (de - por) / de, 1) if de > por else 0, 'cupom': None, 'pid': i.get('mlb'),
            'preco_visto_brt': agora().strftime('%Y-%m-%d %H:%M'), 'reconferido_api': False,

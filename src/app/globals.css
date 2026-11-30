@@ -9,19 +9,22 @@
 }
 
 @layer components {
-  .cartao { @apply bg-painel rounded-[26px] border border-white shadow-cartao min-w-0; }
+  .cartao { @apply bg-painel rounded-[30px] border border-white/70 shadow-cartao min-w-0; }
+  /* área hachurada dos gráficos e da barra de pico (referência do Behance) */
+  .hachura { background-image: repeating-linear-gradient(135deg, #18181b 0 1.5px, transparent 1.5px 7px); }
+  .botao-redondo { @apply grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-tinta shadow-cartao transition hover:bg-noite hover:text-lima; }
   /* filhos de grade/flex não crescem além da tela no celular (tabelas e gráficos rolam por dentro) */
   .grid > *, main section { min-width: 0; }
   .rotulo { @apply text-[11px] font-semibold uppercase tracking-[.08em] text-apagado; }
-  .titulo-sec { @apply text-[15px] font-semibold text-tinta; }
+  .titulo-sec { @apply text-[17px] font-medium tracking-tight text-tinta; }
   .pilula { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; }
-  .numero { @apply font-display font-bold tracking-tight; }
+  .numero { @apply font-display font-medium tracking-[-0.035em]; }
   .tabela { @apply w-full text-sm; }
-  .tabela th { @apply text-left font-medium text-apagado text-xs py-2.5 px-3 border-b border-borda whitespace-nowrap; }
+  .tabela th { @apply text-left font-semibold uppercase tracking-[.06em] text-apagado text-[10.5px] py-3 px-3 border-b border-borda whitespace-nowrap; }
   .tabela td { @apply py-2.5 px-3 border-b border-borda align-middle; }
   .tabela tr:last-child td { @apply border-b-0; }
   .tabela tbody tr:hover td { @apply bg-fundo; }
-  .campo { @apply h-9 rounded-xl border border-borda bg-white px-3 text-sm outline-none focus:border-esmeralda; }
+  .campo { @apply h-10 rounded-full border border-borda bg-white px-4 text-sm outline-none focus:border-noite; }
   .botao { @apply inline-flex h-9 items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition active:scale-[.98] disabled:opacity-50; }
   .botao-pri { @apply botao rounded-full bg-noite text-white hover:bg-esmeralda-escuro; }
   .botao-sec { @apply botao rounded-full border border-borda bg-white text-tinta hover:border-esmeralda hover:text-esmeralda-escuro; }

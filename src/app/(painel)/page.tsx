@@ -18,7 +18,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     const v = Math.round(((agora - antes) / antes) * 100)
     return { texto: `${v > 0 ? '+' : ''}${v}% ${COMPARA[periodo] || ''}`, bom: v === 0 ? null : (v > 0) === maiorMelhor }
   }
-  const [r, s, rk, cx, ro, rd] = await Promise.all([painelSeguro(`resumo?periodo=${periodo}${grupo ? `&grupo=${encodeURIComponent(grupo)}` : ''}`), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8'), painelSeguro(`roi-dia?periodo=${periodo}`)])
+  const [r, s, rk, cx, ro, rd] = await Promise.all([painelSeguro(`resumo?periodo=${periodo}${grupo ? `&grupo=${encodeURIComponent(grupo)}` : ''}`), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8'), painelSeguro(`roi-dia?periodo=${periodo}${grupo ? `&grupo=${encodeURIComponent(grupo)}` : ''}`)])
   const d = r.dados
   // custo por entrada dos últimos 7 dias fechados (sem hoje, que ainda não fechou)
   const dias7 = (ro.dados?.serie || []).slice(0, -1)
@@ -28,6 +28,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const sugestoes = (rk.dados?.sugestoes || []).slice(0, 5)
   const evasaoHoje = d && d.entradas_hoje ? Math.round((100 * d.saidas_hoje) / d.entradas_hoje) : null
   const v = rd.dados // comissão do período (ML, API do painel)
+  // o ML leva horas para mostrar as vendas: sem comissão ainda, o ROI de hoje não faz sentido (daria -100%)
+  const semVendaAinda = !!v && !v.comissao && (periodo === 'hoje' || periodo === 'ontem')
+  const gastoDias = (ro.dados?.serie || []).map((x: any) => x.gasto || 0)
 
   // Central de alertas: só o que pede ação
   const alertas: Alerta[] = []
@@ -73,8 +76,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       )}
       {d && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1fr_1fr]">
-            <div className="flex flex-col justify-between gap-4 rounded-[26px] bg-noite p-6 text-white shadow-cartao sm:col-span-2 xl:col-span-1 xl:row-span-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[1.3fr_1fr_1fr_1fr_1fr]">
+            <div className="flex flex-col justify-between gap-4 rounded-[30px] bg-noite p-6 text-white shadow-cartao sm:col-span-2 xl:col-span-1 xl:row-span-2">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] text-slate-400">Comissão {P}{grupo ? ' · todos os grupos' : ''}</span>
                 <span className="rounded-full bg-lima px-2.5 py-1 text-[11px] font-bold text-noite">ML · API</span>
@@ -88,7 +91,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
               </div>
               <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-xs">
                 <div><div className="text-slate-400">vendas</div><div className="numero text-lg">{v ? num(v.vendas.length) : '—'}</div></div>
-                <div><div className="text-slate-400">gasto</div><div className="numero text-lg">{v ? brl(v.gasto) : '—'}</div></div>
+                <div><div className="text-slate-400">investimento</div><div className="numero text-lg">{v ? brl(v.gasto) : '—'}</div></div>
                 <div><div className="text-slate-400">EPC</div><div className="numero text-lg">{v?.epc != null ? brl(v.epc) : '—'}</div></div>
               </div>
             </div>
@@ -97,12 +100,14 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             <Stat rotulo={`Ofertas postadas ${P}`} valor={num(d.posts_hoje)} icone="envio" tom="indigo"
               serie={d.posts_por_dia.map((x: any) => x.posts)}
               delta={delta(d.posts_hoje, d.ontem_ate_agora?.posts)} detalhe={<span>{d.posts_ultima_hora} na última hora</span>} />
-            <div className="flex flex-col justify-between rounded-[26px] bg-lima p-5 text-noite shadow-cartao">
-              <div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-lima-escuro">ROI {P}</span><span className="h-2 w-2 rounded-full bg-noite" /></div>
-              <div className="num numero mt-3 whitespace-nowrap text-[clamp(28px,2.6vw,38px)] leading-none">{v?.roi_pct == null ? '—' : `${Math.round(v.roi_pct)}%`}</div>
-              <div className="mt-3 text-xs text-lima-escuro">lucro {v ? brl(v.lucro) : '—'} · (comissão − gasto) ÷ gasto</div>
+            <div className="flex flex-col justify-between rounded-[30px] bg-lima p-6 text-noite shadow-cartao">
+              <div className="flex items-center justify-between"><span className="text-[14px] font-medium">ROI {P}</span><span className="botao-redondo" aria-hidden="true">%</span></div>
+              <div className="num numero mt-3 whitespace-nowrap text-[clamp(30px,2.9vw,44px)] leading-none">{semVendaAinda || v?.roi_pct == null ? '—' : `${Math.round(v.roi_pct)}%`}</div>
+              <div className="mt-3 text-xs text-lima-escuro">{semVendaAinda ? 'o ML ainda não mostrou as vendas do dia (leva algumas horas)' : `lucro ${v ? brl(v.lucro) : '—'} · (comissão − investimento) ÷ investimento`}</div>
             </div>
-            <div className="cartao p-5 sm:col-span-2">
+            <Stat rotulo={`Investimento ${P}`} valor={v ? brl(v.gasto) : '—'} icone="anuncio" serie={gastoDias}
+              detalhe={<span>Meta Ads{grupo ? ' · anúncios deste grupo' : ''} · {d.entradas_anuncio_hoje} entradas por anúncio{v?.gasto && d.entradas_anuncio_hoje ? ` · ${brl(v.gasto / d.entradas_anuncio_hoje)} cada` : ''}</span>} />
+            <div className="cartao p-6 sm:col-span-2 xl:col-span-3">
               <div className="flex items-center justify-between"><span className="text-[13px] font-medium text-apagado">Entradas e saídas {P}</span><span className="text-xs text-apagado">{d.entradas_anuncio_hoje} entradas vieram de anúncio</span></div>
               <div className="mt-3 flex items-end gap-3">
                 <span className="num numero text-[34px] leading-none text-esmeralda-escuro">+{num(d.entradas_hoje)}</span>
@@ -127,9 +132,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
           <div className="mt-6 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
             <Secao titulo="Posts por hora" sub="Últimas 24 horas, por funil. Buraco longo = robô parado ou fora do horário">
               <Barras dados={d.posts_por_hora} x="hora" series={[
-                { chave: 'casa', nome: 'Casa', cor: '#0f9f73' },
-                { chave: 'mercado', nome: 'Mercado', cor: '#4f5bd5' },
-                { chave: 'perfume', nome: 'Perfume', cor: '#d4891c' },
+                { chave: 'casa', nome: 'Casa', cor: '#18181b' },
+                { chave: 'mercado', nome: 'Mercado', cor: '#a3d317' },
+                { chave: 'perfume', nome: 'Perfume', cor: '#9ca3af' },
               ]} />
             </Secao>
             <Secao titulo="Postar agora" sub="Em alta nos concorrentes e fora dos nossos grupos há 48 h"

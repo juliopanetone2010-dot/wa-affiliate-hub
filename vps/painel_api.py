@@ -1179,6 +1179,7 @@ def anuncios_meta(q):
         except Exception:
             pass
     ret = (ler_json(f'{WAHA}/retencao-anuncios.json', {}) or {}).get('anuncios', {})
+    gsel = q.get('grupo') or ''
     ent = [e for e in ENTRADAS.ler() if ini <= e['ts'] < fim]
     por_conj = collections.defaultdict(list)
     for x in ads:
@@ -1205,13 +1206,38 @@ def anuncios_meta(q):
                       'cpc': round(float(x.get('cpc') or 0), 2),
                       'entradas': len(mine), 'custo_entrada': round(spend / len(mine), 2) if mine else None,
                       'ficou_1d': r1, 'evasao_1d': round(100 - r1, 1) if r1 is not None else None})
+    if gsel:
+        # mantém os anúncios cujas entradas foram para esse grupo (a maior parte delas)
+        def do_grupo(x):
+            mine = [e for e in ent if e['adset'] == x['_adset'] and (len(por_conj[x['_adset']]) == 1 or casa(e, x['_ad']))]
+            return mine and sum(1 for e in mine if e['grupo'] == gsel) * 2 >= len(mine)
+        for x, a in zip(lista, ads):
+            x['_adset'], x['_ad'] = a['adset_id'], a
+        lista = [x for x in lista if do_grupo(x)]
+        for x in lista:
+            x.pop('_adset', None), x.pop('_ad', None)
+        ent = [e for e in ent if e['grupo'] == gsel]
     lista.sort(key=lambda x: x['gasto'], reverse=True)
+    ids_ads = [x['id'] for x in lista]
 
     def quebra(campos):
-        linhas = _meta(f'{conta}/insights', time_range=tr, breakdowns=campos, fields='spend,clicks,impressions,cpc,ctr')
+        extra = {'filtering': json.dumps([{'field': 'ad.id', 'operator': 'IN', 'value': ids_ads}])} if gsel and ids_ads else {}
+        if gsel and not ids_ads:
+            return []
+        linhas = _meta(f'{conta}/insights', time_range=tr, breakdowns=campos, fields='spend,clicks,impressions,cpc,ctr', level='ad' if extra else 'account', **extra)
         out = []
+        soma = {}
+        for x in linhas:  # no nível de anúncio vêm várias linhas por chave: soma
+            k = ' · '.join(str(x.get(c, '')) for c in campos.split(','))
+            a = soma.setdefault(k, {'spend': 0.0, 'clicks': 0, 'impressions': 0})
+            a['spend'] += float(x.get('spend') or 0)
+            a['clicks'] += int(x.get('clicks') or 0)
+            a['impressions'] += int(x.get('impressions') or 0)
+        linhas = [{**{c: '' for c in campos.split(',')}, '_k': k, 'spend': v['spend'], 'clicks': v['clicks'],
+                   'impressions': v['impressions'], 'cpc': v['spend'] / v['clicks'] if v['clicks'] else 0,
+                   'ctr': 100 * v['clicks'] / v['impressions'] if v['impressions'] else 0} for k, v in soma.items()]
         for x in linhas:
-            out.append({'chave': ' · '.join(str(x.get(c, '')) for c in campos.split(',')),
+            out.append({'chave': x['_k'],
                         'gasto': round(float(x.get('spend') or 0), 2), 'cliques': int(x.get('clicks') or 0),
                         'impressoes': int(x.get('impressions') or 0), 'cpc': round(float(x.get('cpc') or 0), 2),
                         'ctr': round(float(x.get('ctr') or 0), 2)})
@@ -1230,7 +1256,7 @@ def anuncios_meta(q):
                   'evasao_1d': round(100 - v['ficou_soma'] / v['n'], 1) if v['n'] else None}
                  for k, v in camp.items() if v['gasto'] or v['entradas']]
     campanhas.sort(key=lambda x: x['gasto'], reverse=True)
-    return {'de': a, 'ate': b, 'anuncios': lista, 'posicionamentos': quebra('publisher_platform,platform_position'),
+    return {'de': a, 'ate': b, 'grupo': gsel, 'anuncios': lista, 'posicionamentos': quebra('publisher_platform,platform_position'),
             'idades': quebra('age'), 'campanhas': campanhas,
             'total': {'gasto': round(sum(x['gasto'] for x in lista), 2), 'entradas': len(ent),
                       'cliques': sum(x['cliques'] for x in lista)}}
@@ -1253,10 +1279,16 @@ def roi_dia(q):
         pass
     if gasto is None:
         gasto = round(sum(float(v or 0) for d, v in gastos_manuais()['dias'].items() if a <= d <= b), 2)
+    gsel = q.get('grupo') or ''
+    if gsel and meta_cfg():
+        try:
+            gasto = round(sum(x['gasto'] for x in anuncios_meta(q).get('anuncios', [])), 2)
+        except Exception:
+            pass
     com = round(sum(l.get('comissao') or 0 for l in vendas), 2)
-    ent = sum(1 for e in ENTRADAS.ler() if ini <= e['ts'] < fim)
+    ent = sum(1 for e in ENTRADAS.ler() if ini <= e['ts'] < fim and (not gsel or e['grupo'] == gsel))
     cliques = sum(int(diario[d].get('cliques') or 0) for d in dias)
-    posts = sum(1 for p in todos_posts() if ini <= p['ts'] < fim)
+    posts = sum(1 for p in todos_posts() if ini <= p['ts'] < fim and (not gsel or gsel in p['grupos']))
     tipo = collections.Counter()
     for l in vendas:
         tipo[l.get('tipo') or '?'] += l.get('comissao') or 0
@@ -1265,7 +1297,8 @@ def roi_dia(q):
             'epc': round(com / cliques, 2) if cliques else None, 'posts': posts,
             'comissao_por_post': round(com / posts, 2) if posts else None,
             'por_tipo': {k: round(v, 2) for k, v in tipo.items()}, 'vendas': vendas[:200],
-            'atualizado_ml': (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('atualizado')}
+            'atualizado_ml': (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('atualizado'), 'grupo': gsel,
+            'grupos': [{'id': g['id'], 'nome': g['nome']} for g in grupos_nossos() if (ler_json(f'{WAHA}/membros-por-grupo.json', {}) or {}).get(g['id'])]}
 
 
 
@@ -1359,6 +1392,19 @@ def post_push(corpo):
     return 200, {'ok': True}
 
 
+def post_link(corpo):
+    """Prévia de um link colado (meli.la de outra pessoa, página do ML ou da Amazon) para postar com o nosso link."""
+    import subprocess
+    url = str(corpo.get('url') or '').strip()[:500]
+    if not url:
+        return 400, {'erro': 'cole um link'}
+    r = subprocess.run(['python3', f'{MEU}/link_info.py', url], capture_output=True, text=True, timeout=60)
+    try:
+        return 200, json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception:
+        return 200, {'ok': False, 'erro': 'não consegui ler esse link'}
+
+
 def post_garimpar(corpo):
     import importlib
     import garimpo_painel
@@ -1381,7 +1427,7 @@ ROTAS_GET.update({'/garimpo': lambda q: ler_json(f'{MEU}/garimpo.json', {'itens'
 ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: whatsapp(), '/whatsapp-qr': whatsapp_qr})
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
               '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar,
-              '/piloto': post_piloto, '/push': post_push}
+              '/piloto': post_piloto, '/push': post_push, '/link': post_link}
 
 
 class H(BaseHTTPRequestHandler):

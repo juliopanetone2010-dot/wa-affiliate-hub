@@ -2,10 +2,11 @@ import { painelSeguro } from '@/lib/painel'
 import { Aviso, Cabecalho, Secao, Stat, StatEscuro, Vazio } from '@/components/ui'
 import { Linhas } from '@/components/graficos'
 import Periodo from '@/components/Periodo'
+import FiltroGrupo from '@/components/FiltroGrupo'
 import BarraH from '@/components/BarraH'
 import { brl, num, pct } from '@/lib/formato'
 
-const CORES = ['#0f9f73', '#4f5bd5', '#d4891c', '#be4b8f']
+const CORES = ['#18181b', '#a3d317', '#6b7280', '#c084fc']
 const NOME_POS: Record<string, string> = {
   'instagram · feed': 'Instagram · Feed', 'instagram · instagram_reels': 'Instagram · Reels', 'instagram · instagram_stories': 'Instagram · Stories',
   'facebook · feed': 'Facebook · Feed', 'facebook · facebook_stories': 'Facebook · Stories', 'facebook · facebook_reels': 'Facebook · Reels',
@@ -21,8 +22,8 @@ function Evasao({ v }: { v: number | null }) {
 export default async function Anuncios({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams
   const periodo = sp.periodo || '7d'
-  const qs = sp.dia ? `dia=${sp.dia}` : `periodo=${periodo}`
-  const [mt, m] = await Promise.all([painelSeguro(`anuncios-meta?${qs}`), painelSeguro('membros?dias=7')])
+  const qs = (sp.dia ? `dia=${sp.dia}` : `periodo=${periodo}`) + (sp.grupo ? `&grupo=${encodeURIComponent(sp.grupo)}` : '')
+  const [mt, m, rg] = await Promise.all([painelSeguro(`anuncios-meta?${qs}`), painelSeguro('membros?dias=7'), painelSeguro('roi-dia?periodo=hoje')])
   const d = mt.dados
   const grupos = m.dados?.grupos || []
   const series = Object.entries(m.dados?.series || {})
@@ -35,9 +36,10 @@ export default async function Anuncios({ searchParams }: { searchParams: Promise
     <>
       <Cabecalho titulo="Anúncios e entradas" sub={`Meta Ads cruzado com quem entrou nos grupos · ${janela}`}
         ajuda="Gasto, cliques e miniatura vêm do Meta Ads pela API. Entradas são as pessoas que entraram no grupo vindas daquele anúncio (pelo link com utm). Custo por entrada = gasto ÷ entradas (meta: abaixo de R$ 1,00). Evasão 1d = quem saiu do grupo em até 1 dia. Posicionamento e idade mostram onde e para quem o Meta gastou; o WhatsApp não informa a idade de quem entra, então a evasão por idade sai das campanhas, que são separadas por faixa (21-49, 21-58…).">
-        <Periodo base="/anuncios" periodo={periodo} dia={sp.dia} />
+        <Periodo base="/anuncios" periodo={periodo} dia={sp.dia} grupo={sp.grupo} />
       </Cabecalho>
       <Aviso erro={mt.erro || d?.erro || null} />
+      <FiltroGrupo base="/anuncios" grupos={rg.dados?.grupos || []} atual={sp.grupo} params={sp} />
       {d && !d.erro && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

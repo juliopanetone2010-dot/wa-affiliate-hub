@@ -6,7 +6,7 @@ export function Cabecalho({ titulo, sub, children, ajuda }: { titulo: string; su
     <header className="mb-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="numero text-[30px]">{titulo}</h1>
+          <h1 className="numero text-[clamp(30px,3.6vw,46px)] leading-tight">{titulo}</h1>
           {sub && <p className="mt-1 text-sm text-apagado">{sub}</p>}
         </div>
         {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
@@ -42,23 +42,38 @@ export function Alertas({ itens }: { itens: Alerta[] }) {
   )
 }
 
-function Sparkline({ valores, cor }: { valores: number[]; cor: string }) {
+function Sparkline({ valores }: { valores: number[]; cor?: string }) {
   if (valores.length < 2) return null
   const max = Math.max(...valores, 1), min = Math.min(...valores, 0)
-  const pts = valores.map((v, i) => `${(i / (valores.length - 1)) * 120},${26 - ((v - min) / Math.max(1, max - min)) * 24}`).join(' ')
+  const pts = valores.map((v, i) => [(i / (valores.length - 1)) * 120, 30 - ((v - min) / Math.max(1, max - min)) * 26] as const)
+  const linha = pts.map((p) => p.join(',')).join(' ')
+  const ult = pts[pts.length - 1]
   return (
-    <svg aria-hidden="true" viewBox="0 0 120 28" preserveAspectRatio="none" className="mt-3 h-7 w-full">
-      <polyline fill="none" stroke={cor} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" points={pts} />
+    <svg aria-hidden="true" viewBox="0 0 120 34" preserveAspectRatio="none" className="mt-3 h-9 w-full overflow-visible">
+      <defs><pattern id="hach-sp" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#18181b" strokeWidth="1.2" opacity=".55" /></pattern></defs>
+      <polygon points={`0,34 ${linha} 120,34`} fill="url(#hach-sp)" />
+      <polyline fill="none" stroke="#18181b" strokeWidth={1.6} vectorEffect="non-scaling-stroke" strokeLinejoin="round" points={linha} />
+      <circle cx={ult[0]} cy={ult[1]} r="2.6" fill="#c6f432" stroke="#18181b" strokeWidth="1" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
 
 export function StatEscuro({ rotulo, valor, detalhe }: { rotulo: string; valor: React.ReactNode; detalhe: React.ReactNode }) {
   return (
-    <div className="rounded-[26px] bg-noite p-5 text-white shadow-cartao">
+    <div className="rounded-[30px] bg-noite p-6 text-white shadow-cartao">
       <div className="flex items-center justify-between"><span className="text-[13px] font-medium text-slate-400">{rotulo}</span><span className="h-2 w-2 rounded-full bg-lima" /></div>
       <div className="num numero mt-3 whitespace-nowrap text-[clamp(24px,2.3vw,34px)] leading-none text-white">{valor}</div>
       <div className="mt-3 text-xs text-slate-400">{detalhe}</div>
+    </div>
+  )
+}
+
+export function StatLima({ rotulo, valor, detalhe }: { rotulo: string; valor: React.ReactNode; detalhe: React.ReactNode }) {
+  return (
+    <div className="rounded-[30px] bg-lima p-6 text-noite shadow-cartao">
+      <div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-lima-escuro">{rotulo}</span><span className="h-2 w-2 rounded-full bg-noite" /></div>
+      <div className="num numero mt-3 whitespace-nowrap text-[clamp(24px,2.3vw,34px)] leading-none">{valor}</div>
+      <div className="mt-3 text-xs text-lima-escuro">{detalhe}</div>
     </div>
   )
 }
@@ -67,23 +82,18 @@ export function Stat({ rotulo, valor, icone, detalhe, tom = 'esmeralda', delta, 
   rotulo: string; valor: React.ReactNode; icone: string; detalhe?: React.ReactNode
   tom?: 'esmeralda' | 'indigo' | 'ambar' | 'rosa'; delta?: { texto: string; bom: boolean | null }; serie?: number[]
 }) {
-  const cores = {
-    esmeralda: 'bg-esmeralda-fundo text-esmeralda-escuro',
-    indigo: 'bg-indigo-50 text-indigo-600',
-    ambar: 'bg-amber-50 text-amber-700',
-    rosa: 'bg-rose-50 text-rose-600',
-  }[tom]
+  void tom
   return (
     <div className="cartao p-5">
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] font-medium text-apagado">{rotulo}</span>
-        <span className={`grid h-9 w-9 place-items-center rounded-xl ${cores}`}><Icone nome={icone} className="h-[18px] w-[18px]" /></span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[14px] font-medium text-tinta">{rotulo}</span>
+        <span className="botao-redondo" aria-hidden="true"><Icone nome={icone} className="h-4 w-4" /></span>
       </div>
-      <div className="num numero mt-3 whitespace-nowrap text-[clamp(24px,2.3vw,34px)] leading-none">{valor}</div>
-      {serie && <Sparkline valores={serie} cor={{ esmeralda: '#0f9f73', indigo: '#4f5bd5', ambar: '#d4891c', rosa: '#be4b8f' }[tom]} />}
-      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-apagado">
+      <div className="num numero mt-4 whitespace-nowrap text-[clamp(28px,2.8vw,42px)] leading-none">{valor}</div>
+      {serie && <Sparkline valores={serie} />}
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-apagado">
         {delta && (
-          <span className={`pilula ${delta.bom === null ? 'bg-slate-100 text-slate-600' : delta.bom ? 'bg-esmeralda-fundo text-esmeralda-escuro' : 'bg-rose-50 text-rose-600'}`}>{delta.texto}</span>
+          <span className={`pilula ${delta.bom === null ? 'bg-white text-slate-600' : delta.bom ? 'bg-lima text-noite' : 'bg-rose-100 text-rose-700'}`}>{delta.texto}</span>
         )}
         {detalhe}
       </div>
@@ -118,19 +128,22 @@ export function Vazio({ texto }: { texto: string }) {
   return <div className="px-5 py-10 text-center text-sm text-apagado">{texto}</div>
 }
 
-export function Secao({ titulo, sub, acao, children, className = '', id }: {
-  titulo: string; sub?: string; acao?: React.ReactNode; children: React.ReactNode; className?: string; id?: string
+export function Secao({ titulo, sub, acao, children, className = '', id, href }: {
+  titulo: string; sub?: string; acao?: React.ReactNode; children: React.ReactNode; className?: string; id?: string; href?: string
 }) {
   return (
     <section id={id} className={`cartao ${className}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-6 pt-6">
         <div className="min-w-0">
           <h2 className="titulo-sec">{titulo}</h2>
-          {sub && <p className="mt-0.5 text-xs text-apagado">{sub}</p>}
+          {sub && <p className="mt-1 text-xs text-apagado">{sub}</p>}
         </div>
-        {acao}
+        <div className="flex items-center gap-2">
+          {acao}
+          {href && <a href={href} aria-label={`Abrir ${titulo}`} className="botao-redondo"><Icone nome="seta" className="h-4 w-4" /></a>}
+        </div>
       </div>
-      <div className="p-5 pt-4">{children}</div>
+      <div className="p-6 pt-4">{children}</div>
     </section>
   )
 }

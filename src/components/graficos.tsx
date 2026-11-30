@@ -22,6 +22,7 @@ export function Barras({ dados, x, series, altura = 200, moeda = false, destaque
   dados: Record<string, any>[]; x: string; series: Serie[]; altura?: number; moeda?: boolean; destaque?: boolean
 }) {
   const [foco, setFoco] = useState<number | null>(null)
+  destaque = destaque || series.length === 1
   const fmt = (v: number) => (moeda ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : v.toLocaleString('pt-BR'))
   const totais = dados.map((d) => series.reduce((s, k) => s + (Number(d[k.chave]) || 0), 0))
   const iMax = totais.indexOf(Math.max(...totais))
@@ -40,19 +41,20 @@ export function Barras({ dados, x, series, altura = 200, moeda = false, destaque
         </div>
         <div className="relative flex-1">
           {linhas.map((l) => (
-            <div key={l} className="absolute inset-x-0 border-t border-dashed border-borda" style={{ bottom: `${(l / topo) * 100}%` }} />
+            <div key={l} className="absolute inset-x-0 border-t border-dotted border-[#c9cbd1]" style={{ bottom: `${(l / topo) * 100}%` }} />
           ))}
           <div className="absolute inset-0 flex items-end gap-[3px]">
             {dados.map((d, i) => (
               <div key={i} className="relative flex h-full flex-1 cursor-default flex-col justify-end" onMouseEnter={() => setFoco(i)} onMouseLeave={() => setFoco(null)}>
                 {foco === i && <div className="absolute inset-0 rounded-md bg-fundo" />}
-                <div className={`relative mx-auto flex w-full ${destaque ? 'max-w-[44px]' : 'max-w-[22px]'} flex-col-reverse gap-[2px]`} style={{ height: `${(totais[i] / topo) * 100}%` }}>
+                <div className={`relative mx-auto flex w-full ${destaque ? 'max-w-[48px]' : 'max-w-[26px]'} flex-col-reverse gap-[2px]`} style={{ height: `${(totais[i] / topo) * 100}%` }}>
                   {series.map((s, si) => {
                     const v = Number(d[s.chave]) || 0
                     if (!v) return null
                     const ultimo = series.slice(si + 1).every((o) => !(Number(d[o.chave]) || 0))
-                    const cor = destaque ? (i === iMax ? '#0f172a' : '#dfe3ec') : s.cor
-                    return <div key={s.chave} style={{ flexGrow: v, background: cor, borderRadius: ultimo ? (destaque ? '10px 10px 0 0' : '4px 4px 0 0') : 0, minHeight: 2 }} />
+                    const pico = destaque && i === iMax
+                    const cor = destaque ? (pico ? '#ffffff' : '#d9dbe0') : s.cor
+                    return <div key={s.chave} className={pico ? 'hachura border border-noite/70' : ''} style={{ flexGrow: v, backgroundColor: cor, borderRadius: ultimo ? (destaque ? '14px 14px 4px 4px' : '6px 6px 0 0') : 0, minHeight: 2 }} />
                   })}
                   {destaque && i === iMax && totais[i] > 0 && foco !== i && (
                     <span className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-lima px-2.5 py-1 text-[11px] font-bold text-noite">{d[x]} · {fmt(totais[i])}</span>
@@ -110,7 +112,11 @@ export function Linhas({ series, altura = 220 }: { series: { nome: string; cor: 
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full overflow-visible" style={{ height: H }}
           onMouseMove={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); setFoco(((e.clientX - r.left) / r.width) * W) }}
           onMouseLeave={() => setFoco(null)}>
-          {[0, 0.25, 0.5, 0.75, 1].map((f) => <line key={f} x1={0} x2={W} y1={H * f} y2={H * f} stroke="#e2e8f0" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />)}
+          <defs><pattern id="hach-linhas" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#18181b" strokeWidth="1.4" opacity=".5" /></pattern></defs>
+          {[0, 0.2, 0.4, 0.6, 0.8, 1].map((f) => <line key={f} x1={W * f} x2={W * f} y1={0} y2={H} stroke="#c9cbd1" strokeDasharray="2 5" vectorEffect="non-scaling-stroke" />)}
+          {series[0] && series[0].pontos.length > 1 && (
+            <polygon fill="url(#hach-linhas)" points={`${px(series[0].pontos[0][0])},${H} ${series[0].pontos.map((p) => `${px(p[0])},${py(p[1])}`).join(' ')} ${px(series[0].pontos[series[0].pontos.length - 1][0])},${H}`} />
+          )}
           {series.map((s) => (
             <polyline key={s.nome} fill="none" stroke={s.cor} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round"
               points={s.pontos.map((p) => `${px(p[0])},${py(p[1])}`).join(' ')} />
