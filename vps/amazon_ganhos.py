@@ -212,6 +212,20 @@ def salvar_sessao(curl_texto):
         return False, 'esse cURL não é da Central de Associados (associados.amazon.com.br > Relatórios > Ganhos).'
     req['salvo'] = datetime.now(BRT).strftime('%Y-%m-%d %H:%M')
     os.makedirs(os.path.dirname(SESSAO), exist_ok=True)
+    caminho = req['url'].split('?')[0].lower()
+    if '/export' in caminho or 'download' in caminho or 'draw/' in req['url']:
+        # 30/11: o relatório "Tracking-Id" do download traz o ganho da tag dos grupos (a tabela esconde com "-").
+        # Três chamadas: gerar (export), status (lista os prontos) e baixar o arquivo.
+        if caminho.endswith('/status'):
+            nome, texto = 'amazon_status', 'status dos relatórios'
+        elif 'download' in caminho or 'draw/' in req['url']:
+            nome, texto = 'amazon_baixar', 'baixar relatório'
+        else:
+            nome, texto = 'amazon_export', 'gerar relatório'
+        gravar(f'{MEU}/sessoes/{nome}.json', req, 0o600)
+        falta = [t for n, t in (('amazon_export', 'gerar (export)'), ('amazon_status', 'status'), ('amazon_baixar', 'baixar (Fazer download)'))
+                 if not os.path.exists(f'{MEU}/sessoes/{n}.json')]
+        return True, f'chamada de {texto} guardada' + (f'. Falta: {", ".join(falta)}' if falta else '. Tenho as três.')
     gravar(SESSAO, req, 0o600)
     try:
         n = main()
@@ -252,5 +266,148 @@ def main():
     return len(linhas)
 
 
+# ------------------------------------------------------------------ relatório Tracking-Id pelo download (30/11)
+# A tabela da tela esconde o ganho por tag ("-"); o relatório de download "Tracking-Id" mostra a linha
+# conferidosgrupo-20 com pedidos, enviados e ganhos. A Amazon aceita um pedido de relatório por vez e leva alguns
+# minutos para gerar, então cada rodada (cron a cada 30 min) faz: baixa o que ficou pronto -> pede o próximo dia.
+# Ordem dos dias: ontem e anteontem sempre (os ganhos mudam quando o pedido é enviado), depois os mais antigos.
+PEDIDOS = f'{MEU}/amazon-relatorios.json'
+# relatório de 1 dia esconde o ganho ("-"); acumulado desde a âncora mostra. Ganho do dia = acumulado(d) - acumulado(d-1)
+ANCORA = '2026-10-31'
+DOWNLOAD = 'https://associados.amazon.com.br/p/reporting/download?store_id={loja}&file={arq}&name=Tracking-Id.zip'
+
+
+def _cab(req, so=None):
+    def latin1(v):
+        return ''.join(ch if ord(ch) < 256 else urllib.parse.quote(ch) for ch in str(v))
+    return {latin1(k): latin1(v) for k, v in req['headers'].items() if not so or k.lower() in so}
+
+
+def _xlsx_linhas(b):
+    import io
+    import zipfile
+    z = zipfile.ZipFile(io.BytesIO(b))
+    xlsx = next(n for n in z.namelist() if n.endswith('.xlsx'))
+    x = zipfile.ZipFile(io.BytesIO(z.read(xlsx)))
+    folha = x.read('xl/worksheets/sheet1.xml').decode('utf-8', 'replace')
+    comp = []
+    if 'xl/sharedStrings.xml' in x.namelist():
+        comp = re.findall(r'<t[^>]*>([^<]*)</t>', x.read('xl/sharedStrings.xml').decode('utf-8', 'replace'))
+    out = []
+    for row in re.findall(r'<row[^>]*>(.*?)</row>', folha, re.S):
+        cel = []
+        for c in re.findall(r'<c\b([^>]*)>(.*?)</c>', row, re.S):
+            m = re.search(r'<(?:t|v)[^>]*>([^<]*)</(?:t|v)>', c[1])
+            v = m.group(1) if m else ''
+            cel.append(comp[int(v)] if 't="s"' in c[0] and v.isdigit() else v)
+        out.append(cel)
+    return out
+
+
+def _linha_grupo(tabela):
+    """Linha da tag dos grupos no Tracking-Id -> dict; None se não tem (dia sem clique)."""
+    cab = [c.lower() for c in tabela[0]] if tabela else []
+    for l in tabela[1:]:
+        if l and TAG in l[0].lower():
+            d = dict(zip(cab, l))
+            def n(*chaves):
+                for k in chaves:
+                    for kk, v in d.items():
+                        if kk.startswith(k):
+                            return _num(v) if str(v).strip() not in ('-', '') else None
+                return None
+            return {'cliques': n('cliques'), 'pedidos': n('produtos pedidos'), 'receita_pedida': n('receita solicitada'),
+                    'enviados': n('produtos enviados'), 'receita_enviada': n('receita de produtos enviados'),
+                    'ganhos': n('ganhos totais'), 'devolvidos': n('produtos devolvidos')}
+    return None
+
+
+def _pedir_relatorio(exp, dia):
+    corpo = json.loads(exp['corpo'])
+    q = corpo['query']
+    ini, fim = datetime.strptime(ANCORA, '%Y-%m-%d'), datetime.strptime(dia, '%Y-%m-%d')
+    q.update({'fromDate': ini.strftime('%Y-%m-%dT03:00:00.000Z'), 'toDate': fim.strftime('%Y-%m-%dT03:00:00.000Z'),
+              'start_date': ANCORA, 'end_date': dia, 'selectionType': 'custom', 'cache_filter': 'custom',
+              'trackingIdValues': '', 'trackingId': 'all', 'types': ['trackingid'], 'trackingid_filter': {'tag_id': 'all'}})
+    for k, v in list(q.items()):
+        if isinstance(v, dict) and 'enabled' in v:
+            q[k] = {'enabled': k == 'trackingid'}
+    r = urllib.request.Request(exp['url'], data=json.dumps(corpo).encode(), method='POST', headers=_cab(exp))
+    with urllib.request.urlopen(r, timeout=30) as resp:
+        return resp.read().decode('utf-8', 'replace')
+
+
+def rodada_download():
+    exp, st = ler(f'{MEU}/sessoes/amazon_export.json', None), ler(f'{MEU}/sessoes/amazon_status.json', None)
+    if not exp or not st:
+        return None
+    ped = ler(PEDIDOS, {'dias': {}, 'pendente': None})
+    loja = re.search(r'store_id=([\w-]+)', st['url']).group(1)
+    lista = json.loads(urllib.request.urlopen(urllib.request.Request(st['url'], headers=_cab(st)), timeout=30).read())
+    pend = ped.get('pendente')
+    if pend:
+        meus = [x for x in lista if x.get('report_name') == 'Tracking-Id' and int(x.get('scheduled_timestamp') or 0) >= pend['ts'] - 5000]
+        x = min(meus, key=lambda x: x['scheduled_timestamp']) if meus else None
+        if x and x['status'] in ('FILE_GENERATED', 'RECORD_LIMIT_EXCEEDED') and x.get('file_path'):
+            b = urllib.request.urlopen(urllib.request.Request(DOWNLOAD.format(loja=loja, arq=x['file_path']),
+                                                              headers=_cab(st, {'cookie', 'user-agent', 'accept-language'})), timeout=60).read()
+            ped['dias'][pend['dia']] = {**(_linha_grupo(_xlsx_linhas(b)) or {'ganhos': 0, 'pedidos': 0}),
+                                        'lido': datetime.now(BRT).strftime('%Y-%m-%d %H:%M')}
+            ped['pendente'] = None
+        elif x and x['status'] == 'NO_DATA':
+            ped['dias'][pend['dia']] = {'ganhos': 0, 'pedidos': 0, 'lido': datetime.now(BRT).strftime('%Y-%m-%d %H:%M')}
+            ped['pendente'] = None
+        elif x and x['status'] in ('FAILED', 'IN_AMBIGUOUS_STATE') or time.time() * 1000 - pend['ts'] > 3 * 3600 * 1000:
+            ped['pendente'] = None  # tenta de novo depois
+        else:
+            gravar(PEDIDOS, ped)
+            return 'aguardando a Amazon gerar o relatório de ' + pend['dia']
+    if not ped.get('pendente'):
+        hoje = datetime.now(BRT).date()
+        recentes = [str(hoje - timedelta(days=i)) for i in (1, 2)]
+        antigos = [str(hoje - timedelta(days=i)) for i in range(3, DIAS + 1) if str(hoje - timedelta(days=i)) >= ANCORA]
+        def velho(d, horas):
+            x = ped['dias'].get(d)
+            return not x or (datetime.now(BRT) - datetime.strptime(x['lido'], '%Y-%m-%d %H:%M').replace(tzinfo=BRT)).total_seconds() > horas * 3600
+        # ontem/anteontem a cada 6 h; 3 a 14 dias a cada 2 dias (pedido enviado vira ganho); mais antigos uma vez
+        prox = next((d for d in recentes if velho(d, 6)), None) or \
+            next((d for d in antigos[:12] if velho(d, 48)), None) or next((d for d in antigos if d not in ped['dias']), None)
+        if prox:
+            _pedir_relatorio(exp, prox)
+            ped['pendente'] = {'dia': prox, 'ts': int(time.time() * 1000)}
+    gravar(PEDIDOS, ped)
+    # grava no comissoes.json (uma linha por dia com ganho; o ROI soma por data)
+    # cada entrada de ped['dias'] é o ACUMULADO de ANCORA até o dia; o dia = diferença para o último acumulado visível
+    linhas, ant = [], {'ganhos': 0.0, 'enviados': 0, 'pedidos': 0, 'receita_enviada': 0.0, 'receita_pedida': 0.0}
+    for d, x in sorted(ped['dias'].items()):
+        if x.get('ganhos') is None:
+            continue  # a Amazon escondeu ("-"): fica para o próximo acumulado visível
+        dif = {k: float(x.get(k) or 0) - float(ant[k] or 0) for k in ant}
+        ant = {k: x.get(k) or 0 for k in ant}
+        if abs(dif['ganhos']) < 0.005 and not dif['pedidos']:
+            continue
+        linhas.append({'fonte': 'amazon', 'data': d, 'produto': 'Amazon (tag conferidosgrupo-20)', 'chave': '',
+                       'vendas': int(dif['enviados']), 'comissao': round(dif['ganhos'], 2), 'cliques': 0, 'tipo': 'DIRECT',
+                       'status': 'enviado', 'categoria': '', 'foto': '', 'loja': 'Amazon', 'valor': round(dif['receita_enviada'], 2),
+                       'pedidos': int(dif['pedidos']), 'receita_pedida': round(dif['receita_pedida'], 2), 'tag': f'{TAG}-20'})
+    c = ler(f'{MEU}/comissoes.json', {'linhas': [], 'importado': {}})
+    c['linhas'] = [l for l in c.get('linhas', []) if l.get('fonte') != 'amazon'] + linhas
+    dias_ok = sorted(ped['dias'])
+    c.setdefault('importado', {})['amazon'] = {'quando': datetime.now(BRT).strftime('%Y-%m-%d %H:%M'), 'linhas': len(linhas),
+                                               'de': dias_ok[0] if dias_ok else '', 'ate': dias_ok[-1] if dias_ok else '',
+                                               'via': 'relatório Tracking-Id da Central de Associados'}
+    gravar(f'{MEU}/comissoes.json', c)
+    tot = sum(l['comissao'] for l in linhas)
+    status(True, f'{len(dias_ok)} de {DIAS} dias lidos · R$ {tot:.2f} da tag {TAG}-20' + (f' · gerando {ped["pendente"]["dia"]}' if ped.get('pendente') else ''))
+    return f'{len(dias_ok)} dias, R$ {tot:.2f}'
+
+
 if __name__ == '__main__':
-    main()
+    if os.path.exists(f'{MEU}/sessoes/amazon_export.json') and os.path.exists(f'{MEU}/sessoes/amazon_status.json'):
+        try:
+            print(rodada_download())
+        except urllib.error.HTTPError as e:
+            status(False, f'a Amazon recusou (HTTP {e.code}): reconecte as chamadas export e status em Conexões')
+            raise SystemExit(1)
+    else:
+        main()
