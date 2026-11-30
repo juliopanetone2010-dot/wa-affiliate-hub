@@ -26,7 +26,7 @@ export default async function Conexoes() {
             </div>
             <div className="cartao p-5 md:col-span-2"><ChaveSoCurto ligado={d.so_curto} /></div>
           </div>
-          <div className="grid gap-6 xl:grid-cols-3">
+          <div className="grid gap-6 xl:grid-cols-2">
             <Secao titulo="Mercado Livre · meli.la" sub={d.ml.ultimo_ok ? `último link gerado ${d.ml.ultimo_ok} · ${d.ml.gerados || 0} no total` : 'gera o meli.la de cada oferta no servidor'} acao={<Estado x={d.ml} />}>
               {d.ml.detalhe && d.ml.ok === false && <p className="mb-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{d.ml.detalhe}</p>}
               <ol className="mb-4 list-decimal space-y-1 pl-4 text-xs text-apagado">
@@ -48,6 +48,17 @@ export default async function Conexoes() {
                 <li>Copie como cURL (bash) a chamada que trouxe o amzn.to e cole abaixo.</li>
               </ol>
               <FormCurl tipo="amazon" />
+            </Secao>
+            <Secao titulo="Amazon · comissão para o ROI" sub={d.amazon_ganhos?.importado ? `${d.amazon_ganhos.importado.linhas} vendas de ${d.amazon_ganhos.importado.de} a ${d.amazon_ganhos.importado.ate} · lido ${d.amazon_ganhos.importado.quando}` : 'puxa os ganhos da tag conferidosgrupo-20 a cada 30 min'} acao={<Estado x={d.amazon_ganhos} />}>
+              {d.amazon_ganhos?.detalhe && d.amazon_ganhos.ok === false && <p className="mb-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{d.amazon_ganhos.detalhe}</p>}
+              <p className="mb-3 text-xs leading-relaxed text-apagado">A Amazon não tem API de ganhos para Associados no Brasil. O servidor lê o mesmo relatório que você vê na Central de Associados, com a sessão que você cola aqui, e só conta a tag dos grupos (o site, conferidos-20, fica fora do ROI).</p>
+              <ol className="mb-4 list-decimal space-y-1 pl-4 text-xs text-apagado">
+                <li>No Chrome logado, abra <a className="font-semibold" href="https://associados.amazon.com.br/home/reports" target="_blank" rel="noreferrer">Central de Associados › Relatórios</a> e aperte F12 › aba Rede (Network).</li>
+                <li>Clique na aba <b>Ganhos</b> do relatório e escolha “Últimos 30 dias”.</li>
+                <li>Na Rede, digite <code>table</code> no filtro. Clique com o direito na chamada que aparecer (termina em <code>.json</code>) › Copiar › Copiar como cURL (bash).</li>
+                <li>Cole abaixo. Quando a sessão vencer, a dash avisa e é só repetir.</li>
+              </ol>
+              <FormCurl tipo="amazon_ganhos" />
             </Secao>
             <Secao titulo="Meta Ads · gasto diário" sub={d.meta.conectado ? `conta ${d.meta.conta} desde ${d.meta.desde}` : 'deixa o ROI com o gasto real'} acao={<Estado x={d.meta} />}>
               <ol className="mb-4 list-decimal space-y-1 pl-4 text-xs text-apagado">

@@ -69,7 +69,8 @@ def _card(card):
         'desconto': round(100 * (de - por) / de, 1) if de and de > por else 0.0, 'comissao_pct': pct_com,
         'vendidos': (re.search(r'Mais de ([\d.]+(?:mil)?)', vend) or [None, ''])[1], 'foto': foto,
         'url': f'https://produto.mercadolivre.com.br/MLB-{num}-_JM' if num else url, 'url_catalogo': url.split('?')[0],
-        'loja': 'Mercado Livre', 'preco_pix': float(por_pix) if por_pix else None, 'condicao': rotulo,
+        'loja': 'Mercado Livre', 'preco_pix': float(por_pix) if por_pix and 'pix' in rotulo.lower() else None,
+        'preco_saldo': float(por_pix) if por_pix and 'pix' not in rotulo.lower() else None, 'condicao': rotulo,
     }
 
 
@@ -144,9 +145,19 @@ def postados_recentes(minutos):
 def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10):
     """Produtos dos termos com desconto >= desconto_min, ordenados pelo desconto. Grava em garimpo.json."""
     achados, vistos, erros = [], set(), []
-    for t in [t.strip() for t in termos if t and t.strip()][:12]:
+    lista_termos = [t.strip() for t in termos if t and t.strip()][:12]
+    from concurrent.futures import ThreadPoolExecutor
+    def _busca(t):
         try:
-            lista = buscar('' if t == GERAIS else t, 3 if t == GERAIS else 2)
+            return t, buscar('' if t == GERAIS else t, 3 if t == GERAIS else 2), None
+        except Exception as e:  # noqa: BLE001
+            return t, None, e
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        resultados = list(ex.map(_busca, lista_termos))
+    for t, lista, erro in resultados:
+        try:
+            if erro:
+                raise erro
         except urllib.error.HTTPError as e:
             erros.append(f'{t}: o ML recusou (HTTP {e.code}); reconecte o ML em Conexões')
             break
@@ -160,7 +171,6 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10)
         for x in bons[:por_termo]:
             vistos.add(x['chave'])
             achados.append({**x, 'termo': t})
-        time.sleep(1)
     achados.sort(key=lambda x: x['desconto'], reverse=True)
     # 30/11 Julio: "só garimpa o que a gente não postou nos últimos 10 min". O que saiu antes disso fica marcado.
     recentes = postados_recentes(ignorar_min)

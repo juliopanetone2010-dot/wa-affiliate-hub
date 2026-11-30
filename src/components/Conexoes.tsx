@@ -8,7 +8,7 @@ async function post(corpo: unknown) {
   return { ok: r.ok && j.ok !== false, msg: j.msg || j.erro || (r.ok ? 'ok' : `erro ${r.status}`) }
 }
 
-export function FormCurl({ tipo }: { tipo: 'ml' | 'amazon' }) {
+export function FormCurl({ tipo }: { tipo: 'ml' | 'amazon' | 'amazon_ganhos' }) {
   const router = useRouter()
   const [curl, setCurl] = useState('')
   const [res, setRes] = useState<{ ok: boolean; msg: string } | null>(null)
@@ -17,7 +17,7 @@ export function FormCurl({ tipo }: { tipo: 'ml' | 'amazon' }) {
     <div className="space-y-2">
       <label className="rotulo" htmlFor={`curl-${tipo}`}>Cole aqui o “Copiar como cURL (bash)”</label>
       <textarea id={`curl-${tipo}`} value={curl} onChange={(e) => setCurl(e.target.value)} rows={4}
-        placeholder={tipo === 'ml' ? "curl 'https://www.mercadolivre.com.br/affiliate-program/api/v2/affiliates/linkbuilder/createLink' -H ..." : "curl 'https://www.amazon.com.br/associates/sitestripe/getShortUrl?longUrl=...' -H ..."}
+        placeholder={tipo === 'ml' ? "curl 'https://www.mercadolivre.com.br/affiliate-program/api/v2/affiliates/linkbuilder/createLink' -H ..." : tipo === 'amazon_ganhos' ? "curl 'https://associados.amazon.com.br/home/reports/table.json?query%5Btype%5D=earning...' -H ..." : "curl 'https://www.amazon.com.br/associates/sitestripe/getShortUrl?longUrl=...' -H ..."}
         className="w-full rounded-xl border border-borda bg-white p-3 font-mono text-[11px] outline-none focus:border-esmeralda" />
       <button disabled={!curl.trim() || ocupado} className="botao-pri w-full"
         onClick={async () => { setOcupado(true); setRes(await post({ tipo, curl })); setOcupado(false); setCurl(''); router.refresh() }}>

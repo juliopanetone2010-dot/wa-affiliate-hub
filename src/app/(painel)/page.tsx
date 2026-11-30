@@ -24,7 +24,10 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const dias7 = (ro.dados?.serie || []).slice(0, -1)
   const gasto7 = dias7.reduce((a: number, x: any) => a + (x.gasto || 0), 0)
   const ent7 = dias7.reduce((a: number, x: any) => a + (x.entradas || 0), 0)
-  const custoEntrada = gasto7 && ent7 ? gasto7 / ent7 : null
+  // custo por entrada do MESMO período e grupo do investimento mostrado (antes era sempre 7 dias da conta toda)
+  const gastoP = rd.dados?.gasto ?? gasto7
+  const entP = rd.dados?.entradas ?? ent7
+  const custoEntrada = gastoP && entP ? gastoP / entP : null
   const sugestoes = (rk.dados?.sugestoes || []).slice(0, 5)
   const evasaoHoje = d && d.entradas_hoje ? Math.round((100 * d.saidas_hoje) / d.entradas_hoje) : null
   const v = rd.dados // comissão do período (ML, API do painel)
@@ -37,7 +40,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   for (const x of s.dados?.sessoes || [])
     if (x.status !== 'WORKING') alertas.push({ tom: 'perigo', titulo: `Número ${x.nome} fora do ar (${x.status}).`, texto: 'Reconecte pelo QR.', link: '/numeros' })
   for (const g of d?.grupos || [])
-    if (g.evasao_7d_pct != null && g.evasao_7d_pct >= 80) alertas.push({ tom: 'perigo', titulo: `${g.nome}: evasão de ${pct(g.evasao_7d_pct)} em 7 dias.`, texto: 'Sai quase tanta gente quanto entra; olhe o ritmo e o anúncio.', link: '/anuncios' })
+    if (g.evasao_7d_pct != null && g.evasao_7d_pct >= 80) alertas.push({ tom: 'perigo', titulo: `${g.nome}: evasão de ${pct(g.evasao_7d_pct)} em 7 dias.`, texto: g.evasao_7d_pct > 100 ? `Saíram ${(g.evasao_7d_pct / 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}× mais pessoas do que entraram; olhe o ritmo e o anúncio.` : 'Sai quase tanta gente quanto entra; olhe o ritmo e o anúncio.', link: '/anuncios' })
   const c = cx.dados
   if (c) {
     const pc = c.posts_hoje ? Math.round((100 * c.curtos_hoje) / c.posts_hoje) : 100
@@ -121,8 +124,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
                 {delta(d.entradas_hoje, d.ontem_ate_agora?.entradas) && <span className="pilula bg-fundo text-apagado">entradas {delta(d.entradas_hoje, d.ontem_ate_agora?.entradas)!.texto}</span>}
               </div>
             </div>
-            <StatEscuro rotulo="Custo por entrada (7 dias)" valor={custoEntrada == null ? '—' : brl(custoEntrada)}
-              detalhe={<span>{brl(gasto7)} ÷ {ent7} entradas · meta abaixo de R$ 1,00</span>} />
+            <StatEscuro rotulo="Custo por entrada" valor={custoEntrada == null ? '—' : brl(custoEntrada)}
+              detalhe={<span>{brl(gastoP)} ÷ {entP.toLocaleString('pt-BR')} entradas por anúncio · meta abaixo de R$ 1,00</span>} />
           </div>
 
           <Secao className="mt-6 scroll-mt-6" id="alertas" titulo={`Alertas (${nAlertas})`} sub="O que precisa de você agora">

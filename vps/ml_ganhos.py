@@ -95,8 +95,11 @@ def main():
         status(False, f'{type(e).__name__}: {str(e)[:150]}')
         raise SystemExit(1)
 
-    linhas = []
+    linhas, ids = [], set()
     for v in vendas:
+        if v.get('id') in ids:
+            continue
+        ids.add(v.get('id'))
         if v.get('status') in ('CANCELLED', 'CANCELED'):
             continue
         try:
@@ -105,7 +108,7 @@ def main():
             continue
         link = v.get('link') or ''
         num = ''.join(ch for ch in link.split('MLB-')[1].split('-')[0] if ch.isdigit()) if 'MLB-' in link else ''
-        linhas.append({'fonte': 'ml', 'data': dia, 'produto': (v.get('productName') or '')[:200],
+        linhas.append({'fonte': 'ml', 'id': v.get('id'), 'data': dia, 'produto': (v.get('productName') or '')[:200],
                        'chave': f'MLB{num}' if num else '', 'vendas': int(v.get('saleUnits') or 1),
                        'comissao': float(v.get('commissionValue') or 0), 'cliques': 0,
                        'tipo': v.get('saleType', ''), 'status': v.get('status', ''), 'categoria': v.get('categoryName', ''),

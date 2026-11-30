@@ -47,7 +47,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
             <Stat rotulo="Comissão" valor={brl(d.comissao)} icone="dinheiro"
               detalhe={<span>diretas {brl(d.por_tipo?.DIRECT || 0)} · indiretas {brl(d.por_tipo?.INDIRECT || 0)}</span>} />
             <Stat rotulo="Investimento em anúncios" valor={brl(d.gasto)} icone="anuncio" tom="rosa" detalhe={<span>{temMeta ? 'Meta Ads (API)' : 'lançado à mão'}</span>} />
-            <StatEscuro rotulo="Lucro · ROI" valor={brl(d.lucro)} detalhe={<span>ROI {d.roi_pct == null ? '—' : `${Math.round(d.roi_pct)}%`} · (comissão − gasto) ÷ gasto</span>} />
+            <StatEscuro rotulo="Lucro · ROI" valor={brl(d.lucro)} detalhe={<span>ROI {d.roi_pct == null ? '—' : `${Math.round(d.roi_pct)}%`} · (comissão − gasto) ÷ gasto{d.comissao_da_conta ? ' · comissão é da conta toda, gasto só deste grupo' : ''}</span>} />
             <Stat rotulo="EPC (comissão por clique)" valor={d.epc == null ? '—' : brl(d.epc)} icone="seta" tom="indigo" detalhe={<span>{num(d.cliques_ml)} cliques nos links do ML</span>} />
             <Stat rotulo="Comissão por post" valor={d.comissao_por_post == null ? '—' : brl(d.comissao_por_post)} icone="envio" tom="ambar"
               detalhe={<span>{num(d.posts)} posts · {num(d.entradas)} entradas · {d.entradas ? `${brl(d.comissao / d.entradas)}/entrada` : ''}</span>} />
@@ -108,7 +108,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Secao titulo="Comissão da Amazon (CSV)" sub={Object.entries(imp).map(([f, x]: [string, any]) => `${f}: ${x.de}→${x.ate} (${x.via || x.quando})`).join(' · ') || 'A Amazon não tem API: importe o relatório de ganhos'}>
+        <Secao titulo="De onde vem a comissão" href="/conexoes" sub={Object.entries(imp).map(([f, x]: [string, any]) => `${f === 'ml' ? 'Mercado Livre' : 'Amazon'}: ${x.de} a ${x.ate}, ${x.via || 'arquivo'}, lido ${x.quando}`).join(' · ') + (imp.amazon ? '' : ' · Amazon: conecte o relatório de Ganhos em Conexões para puxar sozinho')}>
           <ImportarComissoes />
         </Secao>
         {!temMeta && (

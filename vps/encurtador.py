@@ -42,10 +42,15 @@ def _gravar(c, d, modo=0o600):
     os.replace(tmp, c)
 
 
+def _agora_brt():
+    from datetime import datetime, timedelta, timezone
+    return datetime.now(timezone(timedelta(hours=-3))).strftime('%Y-%m-%d %H:%M')
+
+
 def _status(loja, ok, detalhe=''):
     st = _ler(STATUS, {})
     x = st.setdefault(loja, {})
-    x.update({'ok': ok, 'detalhe': detalhe[:200], 'teste': time.strftime('%Y-%m-%d %H:%M')})
+    x.update({'ok': ok, 'detalhe': detalhe[:200], 'teste': _agora_brt()})
     if ok:
         x['ultimo_ok'] = x['teste']
         x['gerados'] = int(x.get('gerados', 0)) + 1
@@ -96,7 +101,7 @@ def salvar_sessao(loja, curl_texto):
         return False, 'esse cURL não é do Gerador de links (createLink). Gere um link no painel e copie essa chamada.'
     if loja == 'amazon' and 'amazon.' not in req['url']:
         return False, 'esse cURL não é da Amazon (SiteStripe > Link curto).'
-    req['salvo'] = time.strftime('%Y-%m-%d %H:%M')
+    req['salvo'] = _agora_brt()
     _gravar(f'{SESSOES}/{loja}.json', req)
     teste = 'https://www.mercadolivre.com.br/p/MLB28726333' if loja == 'ml' else 'https://www.amazon.com.br/dp/B0B7283RDP'
     curto = _gerar(loja, teste, cache=False)

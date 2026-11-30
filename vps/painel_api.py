@@ -227,7 +227,7 @@ def conv_espelho(funil):
         motivo = x.get('motivo', '')
         dom = (x.get('dominio') or '').lower()
         if not motivo and x.get('situacao') == 'ignorado':
-            if dom and not any(k in dom for k in ('mercadoli', 'amazon', 'amzn', 'meli.la')):
+            if dom and not any(k in dom for k in ('mercadoli', 'amazon', 'amzn', 'meli.', 'mlb.')):
                 motivo = f"link da {dom.replace('www.', '').split('.')[0].capitalize()}: loja sem afiliado nosso"
             elif not x.get('nome'):
                 motivo = 'mensagem sem produto/preço'
@@ -373,7 +373,8 @@ def janela(periodo, t):
         return hoje - 86400, hoje, hoje - 2 * 86400, hoje - 86400
     if periodo in ('7d', '30d'):
         n = 7 if periodo == '7d' else 30
-        return t - n * 86400, t + 1, t - 2 * n * 86400, t - n * 86400
+        ini = hoje - (n - 1) * 86400  # mesmos dias do calendário que ROI e Anúncios
+        return ini, t + 1, ini - n * 86400, t - n * 86400
     return hoje, t + 1, hoje - 86400, t - 86400  # hoje x ontem até a mesma hora
 
 
@@ -503,13 +504,18 @@ def fila():
     for arq, funil in (('espelho-postar.json', 'casa'), ('espelho-postar-acai.json', 'mercado'),
                        ('espelho-postar-perfume.json', 'perfume')):
         d = ler_json(f'{WAHA}/{arq}', {}) or {}
+        cfgf = ler_json(f'{WAHA}/{arq.replace("espelho-postar", "robo-config")}', {}) or {}
         for i in d.get('itens', []):
+            validade = float(cfgf.get('ESPELHO_VALIDADE_CUPOM_MIN' if i.get('cupom') else 'ESPELHO_VALIDADE_MIN') or 60) * 60
+            resta = (i.get('ts', 0) + validade) - agora()
+            if resta <= 0:
+                continue  # venceu: o espelho não posta mais
             dr = i.get('direto') or {}
             r = {'funil': funil, 'loja': i.get('loja'), 'nome': i.get('nome') or dr.get('nome'),
                  'por': i.get('por') or dr.get('por'), 'por_post': i.get('por_post'), 'de': i.get('de') or dr.get('de'),
                  'cupom': i.get('cupom'), 'grupo_origem': i.get('grupo'), 'termo': i.get('termo'),
                  'url': i.get('url'), 'foto': dr.get('foto', ''), 'pid': i.get('pid'), 'asin': i.get('asin'),
-                 'desde': ts_brt(i.get('ts', 0)) if i.get('ts') else '', 'ts': i.get('ts', 0)}
+                 'desde': ts_brt(i.get('ts', 0)) if i.get('ts') else '', 'ts': i.get('ts', 0), 'vence_min': int(resta // 60)}
             r['chave'] = chave_produto(r)
             r['nicho'] = nicho_de(r['nome'] or '')
             out.append(r)
@@ -661,10 +667,12 @@ def em_alta(horas=6, minimo=2, funil=None):
     return out
 
 
-def _comissao_por_chave():
+def _comissao_por_chave(desde=None):
     c = comissoes()
     por_chave = collections.defaultdict(lambda: {'vendas': 0, 'comissao': 0.0, 'cliques': 0, 'nome': ''})
     for l in c.get('linhas', []):
+        if desde and (l.get('data') or '') < desde:
+            continue
         k = (l.get('chave') or '').upper() or ' '.join(re.findall(r'[a-z0-9]+', sem_acento(l.get('produto', ''))[:6]))
         x = por_chave[k]
         x['vendas'] += int(l.get('vendas') or 0)
@@ -681,7 +689,7 @@ def ranking(q):
     corte = agora() - dias * 86400
     posts = [p for p in todos_posts() if p['ts'] >= corte]
     esp = [e for e in todo_espelho() if e['ts'] >= corte and e['nome']]
-    com = _comissao_por_chave()
+    com = _comissao_por_chave(datetime.fromtimestamp(corte, BRT).strftime('%Y-%m-%d'))
 
     n = collections.defaultdict(lambda: {'posts': 0, 'concorrentes': 0, 'grupos_conc': set(), 'comissao': 0.0,
                                          'vendas': 0, 'ultimo_nosso': 0})
@@ -702,7 +710,7 @@ def ranking(q):
     for nome, x in n.items():
         share_conc = x['concorrentes'] / tot_conc
         share_nosso = x['posts'] / tot_posts
-        com_por_post = x['comissao'] / x['posts'] if x['posts'] else 0
+        com_por_post = x['comissao'] / x['posts'] if x['posts'] >= 5 else 0
         # demanda dos concorrentes acima do nosso peso = espaço para postar mais
         gap = share_conc - share_nosso
         score = 50 * share_conc + 30 * max(gap, 0) / max(share_conc, 0.01) * share_conc + (
@@ -887,7 +895,9 @@ def log(q):
             return t.strftime('%Y-%m-%d %H:%M:%S') + l[19:]
         except ValueError:
             return l
-    return {'linhas': [brt(l)[:400] for l in linhas[-n:]][::-1]}
+    def mascara(l):
+        return re.sub(r'(\d{4})\d{5,9}(\d{2})@(c\.us|s\.whatsapp\.net|lid)', r'\1…\2@\3', l)
+    return {'linhas': [mascara(brt(l))[:400] for l in linhas[-n:]][::-1]}
 
 
 # ---------------------------------------------------------------- escrita (só em /root/painel-dash)
@@ -899,7 +909,7 @@ def post_acao(corpo):
     acao = corpo.get('acao')
     if acao not in ACOES_VALIDAS:
         return 400, {'erro': 'ação desconhecida'}
-    campos = ('chave', 'nome', 'link', 'url', 'por', 'de', 'foto', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom')
+    campos = ('chave', 'nome', 'link', 'url', 'por', 'de', 'foto', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom', 'via_link')
     itens = [{k: i.get(k) for k in campos if i.get(k) not in (None, '')} for i in corpo.get('itens', [])[:50] if isinstance(i, dict)]
     grupos_ok = {g['id'] for g in grupos_nossos()}
     reg = {'id': f'{int(agora() * 1000)}', 'quando': ts_brt(agora()), 'acao': acao,
@@ -979,7 +989,8 @@ def meta_gasto(dias=30):
     cfg = meta_cfg()
     if not cfg:
         return None
-    if _META_CACHE.get('t', 0) > agora() - 1800 and _META_CACHE.get('dias') == dias:
+    dias = max(dias, 60)
+    if _META_CACHE.get('t', 0) > agora() - 900 and _META_CACHE.get('dados') is not None:
         return _META_CACHE['dados']
     hoje = datetime.now(BRT).date()
     qs = urllib.parse.urlencode({
@@ -1088,14 +1099,19 @@ def conexoes():
     for loja in ('ml', 'amazon'):
         s = ler_json(f'{MEU}/sessoes/{loja}.json', None)
         out[loja] = {'conectado': bool(s), 'desde': (s or {}).get('salvo'), **st.get(loja, {})}
+    s = ler_json(f'{MEU}/sessoes/amazon_ganhos.json', None)
+    imp = (comissoes().get('importado') or {})
+    out['amazon_ganhos'] = {'conectado': bool(s), 'desde': (s or {}).get('salvo'), **st.get('amazon_ganhos', {}),
+                            'importado': imp.get('amazon')}
+    out['ml_ganhos'] = {**st.get('ml_ganhos', {}), 'importado': imp.get('ml')}
     m = meta_cfg()
     out['meta'] = {'conectado': bool(m), 'conta': (m or {}).get('conta'), 'desde': (m or {}).get('salvo'),
                    'erro': (m or {}).get('erro')}
     out['so_curto'] = enc.config().get('so_curto', True)
     # quanto dos posts de hoje saiu com link curto oficial
     hoje = inicio_do_dia_brt()
-    ps = [p for p in todos_posts() if p['ts'] >= hoje and p['link']]
-    curtos = sum(1 for p in ps if 'meli.la' in p['link'] or 'amzn.to' in p['link'])
+    ps = [p for p in todos_posts() if p['ts'] >= hoje and p['link'] and 'mercado' in (p['loja'] or '').lower()]
+    curtos = sum(1 for p in ps if 'meli.la' in p['link'])
     out['posts_hoje'] = len(ps)
     out['curtos_hoje'] = curtos
     return out
@@ -1105,6 +1121,12 @@ def post_conexao(corpo):
     tipo = corpo.get('tipo')
     if tipo in ('ml', 'amazon'):
         ok, msg = _enc().salvar_sessao(tipo, str(corpo.get('curl') or ''))
+        return 200, {'ok': ok, 'msg': msg}
+    if tipo == 'amazon_ganhos':
+        import importlib
+        import amazon_ganhos
+        importlib.reload(amazon_ganhos)
+        ok, msg = amazon_ganhos.salvar_sessao(str(corpo.get('curl') or ''))
         return 200, {'ok': ok, 'msg': msg}
     if tipo == 'meta':
         token = str(corpo.get('token') or '').strip()
@@ -1158,17 +1180,31 @@ def _acao(x, tipos):
     return sum(float(a.get('value') or 0) for a in (x.get('actions') or []) if a.get('action_type') in tipos)
 
 
+_ADS_CACHE = {}
+_THUMBS = {}
+
+
 def anuncios_meta(q):
     cfg = meta_cfg()
     if not cfg:
         return {'erro': 'Meta não conectado (Conexões)'}
     a, b, ini, fim = _janela_dias(q)
+    ck = (a, b, q.get('grupo') or '')
+    hit = _ADS_CACHE.get(ck)
+    if hit and hit[0] > agora() - (120 if b == str(datetime.now(BRT).date()) else 900):
+        return hit[1]
+    res = _anuncios_meta(q, cfg, a, b, ini, fim)
+    _ADS_CACHE[ck] = (agora(), res)
+    return res
+
+
+def _anuncios_meta(q, cfg, a, b, ini, fim):
     tr = json.dumps({'since': a, 'until': b})
     conta = cfg['conta']
     ads = _meta(f'{conta}/insights', level='ad', time_range=tr, limit=200,
                 fields='ad_id,ad_name,adset_id,adset_name,campaign_name,spend,clicks,impressions,cpc,ctr,actions')
-    thumbs = {}
-    ids = [x['ad_id'] for x in ads]
+    thumbs = _THUMBS
+    ids = [x['ad_id'] for x in ads if x['ad_id'] not in _THUMBS]
     # miniatura do criativo (o parâmetro ids= foi descontinuado: filtra os anúncios da conta pelos ids)
     for i in range(0, len(ids), 50):
         try:
@@ -1189,12 +1225,21 @@ def anuncios_meta(q):
         c, n = e['anuncio'], x['ad_name']
         return c == n or c == x['ad_id'] or (c.split('-')[0] and c.split('-')[0] == n.split('-')[0])
 
+    # cada entrada vai para UM anúncio: nome exato > mesmo prefixo (o que mais gastou) > único do conjunto > id
+    dono = {}
+    for k, e in enumerate(ent):
+        conj = por_conj.get(e['adset'], [])
+        alvo = next((x for x in conj if e['anuncio'] in (x['ad_name'], x['ad_id'])), None)
+        if not alvo:
+            pref = [x for x in conj if casa(e, x)]
+            alvo = max(pref, key=lambda x: float(x.get('spend') or 0)) if pref else (conj[0] if len(conj) == 1 else None)
+        if not alvo and e['anuncio']:
+            alvo = next((x for x in ads if e['anuncio'] in (x['ad_name'], x['ad_id'])), None)
+        if alvo:
+            dono.setdefault(alvo['ad_id'], []).append(e)
     lista = []
     for x in ads:
-        conj = por_conj[x['adset_id']]
-        mine = [e for e in ent if e['adset'] == x['adset_id'] and (len(conj) == 1 or casa(e, x))]
-        if not mine:
-            mine = [e for e in ent if e['anuncio'] and e['anuncio'] in (x['ad_name'], x['ad_id'])]
+        mine = dono.get(x['ad_id'], [])
         r = ret.get(x['ad_name']) or next((v for k, v in ret.items() if k.split('-')[0] == x['ad_name'].split('-')[0]
                                            and x['adset_id'] in (v.get('utm_term') or {})), {})
         spend = float(x.get('spend') or 0)
@@ -1209,10 +1254,10 @@ def anuncios_meta(q):
     if gsel:
         # mantém os anúncios cujas entradas foram para esse grupo (a maior parte delas)
         def do_grupo(x):
-            mine = [e for e in ent if e['adset'] == x['_adset'] and (len(por_conj[x['_adset']]) == 1 or casa(e, x['_ad']))]
+            mine = dono.get(x['id'], [])
             return mine and sum(1 for e in mine if e['grupo'] == gsel) * 2 >= len(mine)
-        for x, a in zip(lista, ads):
-            x['_adset'], x['_ad'] = a['adset_id'], a
+        for x, anc in zip(lista, ads):
+            x['_adset'], x['_ad'] = anc['adset_id'], anc
         lista = [x for x in lista if do_grupo(x)]
         for x in lista:
             x.pop('_adset', None), x.pop('_ad', None)
@@ -1298,6 +1343,7 @@ def roi_dia(q):
             'comissao_por_post': round(com / posts, 2) if posts else None,
             'por_tipo': {k: round(v, 2) for k, v in tipo.items()}, 'vendas': vendas[:200],
             'atualizado_ml': (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('atualizado'), 'grupo': gsel,
+            'comissao_da_conta': bool(gsel),
             'grupos': [{'id': g['id'], 'nome': g['nome']} for g in grupos_nossos() if (ler_json(f'{WAHA}/membros-por-grupo.json', {}) or {}).get(g['id'])]}
 
 
@@ -1487,4 +1533,18 @@ if __name__ == '__main__':
         raise SystemExit('falta PAINEL_API_TOKEN em /root/painel-dash/.env')
     # aquece os caches antes de atender
     todos_posts(); todo_espelho(); MEMBROS.ler(); ENTRADAS.ler()
+    def _aquecer():
+        # 30/11: Anúncios de 30 dias leva ~13 s na Meta; o servidor recalcula antes do cache vencer, sem ninguém esperar
+        while True:
+            for per in ('7d', '30d', 'hoje'):
+                try:
+                    q = {'periodo': per}
+                    cfg = meta_cfg()
+                    if cfg:
+                        a_, b_, i_, f_ = _janela_dias(q)
+                        _ADS_CACHE[(a_, b_, '')] = (agora(), _anuncios_meta(q, cfg, a_, b_, i_, f_))
+                except Exception:  # noqa: BLE001
+                    pass
+            time.sleep(100)
+    threading.Thread(target=_aquecer, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', PORTA), H).serve_forever()

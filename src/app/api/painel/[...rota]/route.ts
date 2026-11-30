@@ -4,7 +4,7 @@ import { painel } from '@/lib/painel'
 // Rotas que o navegador pode chamar (o middleware já exige login).
 export const maxDuration = 60
 
-const POST_OK = new Set(['acao', 'favorito', 'comissoes', 'gasto', 'conexao', 'whatsapp', 'garimpar', 'piloto', 'push'])
+const POST_OK = new Set(['acao', 'favorito', 'comissoes', 'gasto', 'conexao', 'whatsapp', 'garimpar', 'piloto', 'push', 'link'])
 const GET_OK = new Set(['whatsapp', 'whatsapp-qr', 'conexoes', 'piloto', 'push'])
 
 async function repassar(r: string, init?: { method: string; body: unknown }) {
