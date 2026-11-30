@@ -14,24 +14,46 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
   const sp = await searchParams
   const horas = sp.horas || '24'
   const funil = sp.funil || ''
+  const ordem = sp.ordem || 'ofertas'
+  const minimo = Number(sp.min || 0)
+  const url = (m: Record<string, string>) => {
+    const q = new URLSearchParams({ horas, funil, ordem, min: String(minimo), ...m })
+    return `/concorrentes?${q.toString()}`
+  }
   const { dados, erro } = await painelSeguro(`concorrentes?horas=${horas}${funil ? `&funil=${funil}` : ''}`)
+  // 30/11 Julio: "coloca opção filtrar por membros" (ordenar e mínimo de membros); canal não tem contagem
+  const grupos = (dados?.grupos || [])
+    .filter((g: any) => !minimo || (g.membros || 0) >= minimo)
+    .sort((a: any, b: any) => ordem === 'membros' ? (b.membros || 0) - (a.membros || 0)
+      : ordem === 'aproveitadas' ? (b.aproveitamento_pct || 0) - (a.aproveitamento_pct || 0) : 0)
   const nichos = (dados?.nichos || []).filter(([n]: [string]) => n !== 'outros').slice(0, 10)
 
   return (
     <>
       <Cabecalho ajuda="Os grupos de concorrentes que o espelho lê. Para cada um: quantas ofertas postou no período, por hora, quanto aproveitamos (entrou na nossa fila), os nichos e as lojas. Clique no grupo para ver as últimas ofertas e o que o espelho fez com cada uma." titulo="Grupos concorrentes" sub={`O que os grupos espelhados postaram nas últimas ${horas} h e o que o nosso espelho fez com cada oferta`}>
         <div className="flex rounded-full bg-white p-1 shadow-cartao">
-          {['6', '24', '72'].map((h) => <Link key={h} href={`/concorrentes?horas=${h}&funil=${funil}`} className={`aba ${horas === h ? 'aba-ativa' : ''}`}>{h} h</Link>)}
+          {['6', '24', '72'].map((h) => <Link key={h} href={url({ horas: h })} className={`aba ${horas === h ? 'aba-ativa' : ''}`}>{h} h</Link>)}
         </div>
         <div className="flex rounded-full bg-white p-1 shadow-cartao">
-          {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado'], ['perfume', 'Perfume']].map(([v, n]) => <Link key={v} href={`/concorrentes?horas=${horas}&funil=${v}`} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
+          {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado'], ['perfume', 'Perfume']].map(([v, n]) => <Link key={v} href={url({ funil: v })} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
         </div>
       </Cabecalho>
+      <div className="mb-5 flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="text-apagado">Ordenar</span>
+        <div className="flex rounded-full bg-white p-1 shadow-cartao">
+          {[['ofertas', 'Mais ofertas'], ['membros', 'Mais membros'], ['aproveitadas', 'Mais aproveitadas']].map(([v, n]) => <Link key={v} href={url({ ordem: v })} className={`aba ${ordem === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
+        </div>
+        <span className="ml-2 text-apagado">Membros</span>
+        <div className="flex rounded-full bg-white p-1 shadow-cartao">
+          {[0, 300, 500, 700, 800].map((m) => <Link key={m} href={url({ min: String(m) })} className={`aba ${minimo === m ? 'aba-ativa' : ''}`}>{m ? `${m}+` : 'Todos'}</Link>)}
+        </div>
+        {minimo > 0 && <span className="text-xs text-apagado">{grupos.length} grupos · canais ficam de fora (o WhatsApp não mostra membros)</span>}
+      </div>
       <Aviso erro={erro} />
       {dados && (
         <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
           <div className="space-y-4">
-            {dados.grupos.length ? dados.grupos.map((g: any) => (
+            {grupos.length ? grupos.map((g: any) => (
               <details key={g.grupo} className="cartao group">
                 <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-6 gap-y-2 p-5">
                   <div className="min-w-[220px] flex-1">

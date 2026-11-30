@@ -70,6 +70,10 @@ def _troca_datas(url, ini, fim, pular, limite):
             v = str(limite)
         elif kl.endswith('[date_range]') or kl == 'date_range':
             v = 'custom'
+        elif kl.endswith('[tag_value]'):
+            v = TAG + '-20'  # só a tag dos grupos (o site e o gta6dicas ficam fora do ROI)
+        elif kl.endswith('[group_by]'):
+            v = 'day'
         novo.append((k, v))
     return urllib.parse.urlunparse(pr._replace(query=urllib.parse.urlencode(novo)))
 
@@ -161,12 +165,17 @@ def linhas_de(regs):
         dia = _data(_campo(r, 'date', 'day', 'data'))
         if not dia:
             continue
-        tag = str(_campo(r, 'tracking', 'tag', 'store_id') or '')
-        if tag and TAG not in tag.lower():
+        tag = str(_campo(r, 'tracking', 'tag_value') or TAG + '-20')
+        if TAG not in tag.lower():
             continue  # comissão do site (conferidos-20) não entra no ROI dos grupos
-        comissao = _num(_campo(r, 'ad_fee', 'adfee', 'fee', 'earning', 'commission', 'comiss', evita=('rate', 'pct', 'percent')))
-        valor = _num(_campo(r, 'revenue', 'receita', 'sales', 'price', 'preco', evita=('fee',)))
-        qtd = int(_num(_campo(r, 'shipped', 'quantity', 'qty', 'items', 'itens', 'units')) or 1)
+        bruto = r.get('total_earnings', _campo(r, 'ad_fee', 'earning', 'commission', evita=('rate', 'hva', 'shipped', 'returned')))
+        if str(bruto).strip() in ('-', '', 'None'):
+            continue  # a Amazon esconde o valor da tag quando o volume é baixo: não inventa
+        comissao = _num(bruto)
+        valor = _num(r.get('total_ordered_revenue', _campo(r, 'revenue', evita=('fee', 'returned'))))
+        qtd = int(_num(r.get('total_ordered_items', _campo(r, 'ordered_items', 'quantity'))) or 0)
+        if not comissao and not qtd:
+            continue
         asin = str(_campo(r, 'asin') or '')
         nome = str(_campo(r, 'title', 'product', 'produto', 'name', evita=('id',)) or '')
         out.append({'fonte': 'amazon', 'data': dia, 'produto': nome[:200], 'chave': asin, 'asin': asin, 'vendas': qtd,
@@ -186,7 +195,7 @@ def puxar(req, dias=DIAS):
         lote = _registros(d)
         regs += lote
         tot = _total(d)
-        if not lote or len(lote) < limite or (tot is not None and len(regs) >= tot):
+        if not lote or (isinstance(tot, int) and len(regs) >= tot) or (not isinstance(tot, int) and len(lote) < min(limite, 25)):
             break
         pular += len(lote)
         time.sleep(1)
@@ -229,7 +238,8 @@ def main():
         raise SystemExit(1)
     linhas = linhas_de(regs)
     if regs and not linhas:
-        status(False, f'{len(regs)} linhas no relatório, nenhuma da tag {TAG}-20 (ou formato novo: ver amostra)')
+        cliques = sum(int(_num(r.get('clicks'))) for r in regs)
+        status(True, f'{cliques} cliques da tag {TAG}-20 em {DIAS} dias; a Amazon esconde o ganho por tag quando o volume é baixo ("-"), então a comissão dos grupos ainda não aparece')
     c = ler(f'{MEU}/comissoes.json', {'linhas': [], 'importado': {}})
     datas = {(ini + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(DIAS + 1)}
     c['linhas'] = [l for l in c.get('linhas', []) if not (l.get('fonte') == 'amazon' and l.get('data') in datas)] + linhas
