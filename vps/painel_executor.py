@@ -126,9 +126,24 @@ def achar_na_fila(itens, i):
     return None
 
 
+def ja_postado(url):
+    """Hora em que o mesmo produto saiu nos grupos nas últimas 24 h (o espelho não repete nesse prazo), ou None."""
+    if not url:
+        return None
+    corte = (agora() - timedelta(hours=24)).strftime('%Y-%m-%d %H:%M:%S')
+    for x in reversed(r.postadas()[-400:]):
+        if x.get('url_produto') == url and (x.get('data_brt') or '') >= corte:
+            return x['data_brt']
+    return None
+
+
 def postar_da_fila(alvo):
     """Posta já um item da fila do espelho: o próprio espelho confere o preço na loja e monta card e texto.
     Só o item escolhido fica visível para o espelho nessa rodada; o intervalo entre posts é ignorado."""
+    quando = ja_postado(alvo.get('url'))
+    if quando:
+        return False, (f'já saiu nos grupos em {quando[8:10]}/{quando[5:7]} às {quando[11:16]}; o robô não repete o mesmo '
+                       f'produto em 24 h (para repetir, use Postar agora na tela Ofertas postadas)')
     with travas_fila():
         todos = pend()
         x = achar_na_fila(todos, alvo)

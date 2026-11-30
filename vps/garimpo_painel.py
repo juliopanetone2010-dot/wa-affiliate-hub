@@ -108,6 +108,22 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10):
             achados.append({**x, 'termo': t})
         time.sleep(1)
     achados.sort(key=lambda x: x['desconto'], reverse=True)
+    # marca o que já saiu nos grupos nas últimas 24 h (o robô não repete nesse prazo)
+    corte = (datetime.now(BRT) - timedelta(hours=24)).strftime('%Y-%m-%d %H:%M:%S')
+    postados = {}
+    for arq in ('/root/waha/ofertas-postadas.jsonl', '/root/waha/ofertas-postadas-acai.jsonl'):
+        try:
+            for l in open(arq, encoding='utf-8').readlines()[-600:]:
+                try:
+                    x = json.loads(l)
+                except ValueError:
+                    continue
+                if (x.get('data_brt') or '') >= corte and x.get('url_produto'):
+                    postados[x['url_produto']] = x['data_brt']
+        except OSError:
+            pass
+    for x in achados:
+        x['postado_em'] = postados.get(x['url'])
     res = {'quando': datetime.now(BRT).strftime('%Y-%m-%d %H:%M'), 'termos': termos, 'desconto_min': desconto_min,
            'itens': achados, 'erros': erros}
     with open(f'{MEU}/garimpo.json', 'w', encoding='utf-8') as f:

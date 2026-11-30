@@ -27,8 +27,10 @@ export default function Garimpo({ grupos, ultimo }: { grupos: Grupo[]; ultimo: a
     setOcupado(false)
     if (!r.ok) { setMsg(j.erro || `erro ${r.status}`); return }
     setRes(j)
-    if (postar && j.itens?.length) {
-      const m = j.itens[0]
+    const novos = (j.itens || []).filter((x: any) => !x.postado_em)
+    if (postar && !novos.length && j.itens?.length) setMsg('As ofertas achadas já saíram nos grupos nas últimas 24 h; nada novo para postar.')
+    if (postar && novos.length) {
+      const m = novos[0]
       const p = await fetch('/api/painel/acao', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ acao: 'postar_agora', itens: [{ chave: m.chave, mlb: m.mlb, nome: m.nome, url: m.url, por: m.por, de: m.de, foto: m.foto, funil, origem: 'garimpo', loja: 'Mercado Livre' }] }) })
       setMsg(p.ok ? `Pedido para postar "${m.nome.slice(0, 50)}" enviado. Sai em até 1 minuto (veja em Ações).` : 'Não consegui pedir o post.')
@@ -38,7 +40,7 @@ export default function Garimpo({ grupos, ultimo }: { grupos: Grupo[]; ultimo: a
   const itens: ItemOferta[] = (res?.itens || []).map((x: any) => ({
     chave: x.chave, mlb: x.mlb, nome: x.nome, foto: x.foto, loja: 'Mercado Livre', por: x.por, de: x.de, desconto: x.desconto,
     url: x.url, funil, origem: `garimpo: ${x.termo}`,
-    extra: [x.preco_pix ? `no Pix R$ ${x.preco_pix.toLocaleString('pt-BR')}` : '', x.comissao_pct ? `comissão ${x.comissao_pct}%` : '', x.vendidos ? `+${x.vendidos} vendidos` : ''].filter(Boolean).join(' · '),
+    extra: [x.postado_em ? `⚠ já postado às ${x.postado_em.slice(11, 16)} (não repete em 24 h)` : '', x.preco_pix ? `no Pix R$ ${x.preco_pix.toLocaleString('pt-BR')}` : '', x.comissao_pct ? `comissão ${x.comissao_pct}%` : '', x.vendidos ? `+${x.vendidos} vendidos` : ''].filter(Boolean).join(' · '),
   }))
 
   return (
