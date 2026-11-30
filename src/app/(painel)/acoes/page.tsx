@@ -59,9 +59,22 @@ export default async function Acoes() {
         </Secao>
         <div className="space-y-6">
           {prio.length > 0 && (
-            <Secao titulo="Fila do painel" sub="Sai um por intervalo do espelho">
+            <Secao titulo="Fila do painel" sub="Sai um a cada intervalo do espelho, na frente do espelho · horário previsto">
               <ul className="divide-y divide-borda text-[13px]">
-                {prio.map((p: any, k: number) => <li key={k} className="py-2"><div className="truncate font-medium">{k + 1}. {p.nome}</div><div className="text-[11px] text-apagado">{p.tipo === 'fila' ? 'da fila do espelho' : 'repetição'} · desde {p.desde.slice(11)}</div></li>)}
+                {prio.map((p: any, k: number) => (
+                  <li key={k} className="flex items-center gap-3 py-2.5">
+                    <div className="grid h-12 w-14 shrink-0 place-items-center rounded-2xl bg-noite text-center text-white">
+                      <div><div className="numero text-[15px] leading-none">{p.previsao ? p.previsao.slice(11) : '—'}</div><div className="text-[9px] text-lima">previsto</div></div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{k + 1}. {p.nome}</div>
+                      <div className="text-[11px] text-apagado">
+                        {{ fila: 'da fila do espelho', garimpo: 'do garimpo na hora', repost: 'repetição' }[p.tipo as string] || p.tipo} · {p.funil === 'mercado' ? 'Mercado' : 'Casa'} · na fila desde {p.desde.slice(11)}
+                        {p.fora_janela ? <span className="ml-1 text-amber-700">· fora do horário: sai na abertura</span> : null}
+                      </div>
+                    </div>
+                  </li>
+                ))}
               </ul>
             </Secao>
           )}

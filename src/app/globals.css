@@ -9,7 +9,9 @@
 }
 
 @layer components {
-  .cartao { @apply bg-painel rounded-[26px] border border-white shadow-cartao; }
+  .cartao { @apply bg-painel rounded-[26px] border border-white shadow-cartao min-w-0; }
+  /* filhos de grade/flex não crescem além da tela no celular (tabelas e gráficos rolam por dentro) */
+  .grid > *, main section { min-width: 0; }
   .rotulo { @apply text-[11px] font-semibold uppercase tracking-[.08em] text-apagado; }
   .titulo-sec { @apply text-[15px] font-semibold text-tinta; }
   .pilula { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; }

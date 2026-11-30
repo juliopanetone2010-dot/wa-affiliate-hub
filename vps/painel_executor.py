@@ -488,8 +488,16 @@ def rodar_prioridade(estado):
     if not r.na_janela(c, agora()):
         return
     ult = ultima_post()
-    if ult and (agora() - ult).total_seconds() < float(c.get('ESPELHO_INTERVALO_MIN', 3)) * 60:
+    passo = float(c.get('ESPELHO_INTERVALO_MIN', 3)) * 60
+    desde_ult = (agora() - ult).total_seconds() if ult else 1e9
+    # 30/11: o que o Julio mandou tem preferência. Sai quando passou o intervalo desde o último post OU quando o item
+    # espera há mais de um intervalo (desde que entrou ou desde o último item do painel), com 1 min de folga do post
+    # anterior: o espelho não toma a vez para sempre.
+    ult_painel = float(prio.get('ultimo_ts') or 0)
+    espera = time.time() - max(float(prio['itens'][0].get('ts', 0)), ult_painel)
+    if desde_ult < passo and not (espera >= passo and desde_ult >= 60):
         return
+    prio['ultimo_ts'] = time.time()
     item = prio['itens'].pop(0)
     gravar(PRIORIDADE, prio)
     if time.time() - item.get('ts', 0) > VALIDADE_PEDIDO_H * 3600:

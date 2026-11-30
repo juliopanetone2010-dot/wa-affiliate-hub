@@ -317,10 +317,21 @@ def acoes():
 
 
 def prioridade():
+    """Fila do painel com a previsão de saída: o executor solta 1 item quando passa o intervalo do espelho desde o
+    último post do funil, dentro da janela de horário. Previsão = próximo horário livre + intervalo × posição."""
     out = []
-    for nome in ('prioridade.json', 'prioridade-acai.json'):
-        for i in (ler_json(os.path.join(MEU, nome), {}) or {}).get('itens', []):
-            out.append({'nome': i.get('nome'), 'tipo': i.get('tipo'), 'funil': i.get('funil'), 'desde': ts_brt(i.get('ts', 0))})
+    posts = todos_posts()
+    for nome, funil, cfg_arq in (('prioridade.json', 'casa', 'robo-config.json'), ('prioridade-acai.json', 'mercado', 'robo-config-acai.json')):
+        c = ler_json(f'{WAHA}/{cfg_arq}', {}) or {}
+        passo = max(1.0, float(c.get('ESPELHO_INTERVALO_MIN') or 3)) * 60
+        ult = max((p['ts'] for p in posts if p['funil'] == funil), default=0)
+        prox = max(agora() + 60, ult + passo)  # o executor roda a cada minuto
+        ini_h, fim_h = c.get('INICIO', '08:00'), c.get('FIM', '23:00')
+        for k, i in enumerate((ler_json(os.path.join(MEU, nome), {}) or {}).get('itens', [])):
+            t = prox + k * passo
+            hm = datetime.fromtimestamp(t, BRT).strftime('%H:%M')
+            out.append({'nome': i.get('nome'), 'tipo': i.get('tipo'), 'funil': funil, 'desde': ts_brt(i.get('ts', 0)),
+                        'previsao': ts_brt(t), 'fora_janela': not (ini_h <= hm < fim_h), 'posicao': k + 1})
     return out
 
 

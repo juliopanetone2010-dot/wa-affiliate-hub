@@ -53,13 +53,13 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
                   </div>
                   <ul className="divide-y divide-borda text-[13px]">
                     {g.ultimas.map((o: any, i: number) => (
-                      <li key={i} className="flex items-center gap-3 py-2">
+                      <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                         <span className="w-11 shrink-0 text-[11px] text-apagado">{o.data.slice(11)}</span>
-                        <span className="min-w-0 flex-1 truncate">{o.nome || <i className="text-apagado">sem nome</i>}</span>
+                        <span className="min-w-0 flex-1 basis-40 truncate">{o.nome || <i className="text-apagado">sem nome</i>}</span>
                         <span className="num shrink-0 font-semibold">{o.por ? brl(o.por) : ''}</span>
-                        <span className="flex shrink-0 flex-col items-end gap-0.5">
+                        <span className="flex min-w-0 shrink flex-col items-end gap-0.5 max-sm:w-full max-sm:items-start">
                           <span className={`pilula ${SIT[o.situacao] || 'bg-fundo text-apagado'}`}>{o.situacao === 'so_leitura' ? 'só leitura' : o.situacao}</span>
-                          {o.motivo && <span className="max-w-[260px] truncate text-[10px] text-apagado" title={o.motivo}>{o.motivo}</span>}
+                          {o.motivo && <span className="max-w-full truncate text-[10px] text-apagado sm:max-w-[260px]" title={o.motivo}>{o.motivo}</span>}
                           {o.situacao === 'ignorado' && o.nome && /afiliado/.test(o.motivo || '') && (
                             <a href={`/garimpo?q=${encodeURIComponent(o.nome.split(' ').slice(0, 5).join(' ').toLowerCase())}`} className="text-[10px] font-semibold text-esmeralda-escuro hover:underline">procurar no ML</a>
                           )}

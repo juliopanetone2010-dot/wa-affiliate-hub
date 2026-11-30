@@ -123,8 +123,8 @@ export function Secao({ titulo, sub, acao, children, className = '', id }: {
 }) {
   return (
     <section id={id} className={`cartao ${className}`}>
-      <div className="flex items-start justify-between gap-3 px-5 pt-5">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+        <div className="min-w-0">
           <h2 className="titulo-sec">{titulo}</h2>
           {sub && <p className="mt-0.5 text-xs text-apagado">{sub}</p>}
         </div>
