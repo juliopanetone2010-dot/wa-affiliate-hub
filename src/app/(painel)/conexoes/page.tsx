@@ -39,6 +39,9 @@ export default async function Conexoes() {
             </Secao>
             <Secao titulo="Amazon · amzn.to" sub={d.amazon.ultimo_ok ? `último link gerado ${d.amazon.ultimo_ok}` : 'tag conferidosgrupo-20'} acao={<Estado x={d.amazon} />}>
               {d.amazon.detalhe && d.amazon.ok === false && <p className="mb-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{d.amazon.detalhe}</p>}
+              <p className="mb-3 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                Testado em 30/11: a Amazon bloqueia o servidor (responde “Algo deu errado” para o IP do datacenter), então o amzn.to não sai pelo VPS. Os posts da Amazon seguem com o link completo e a tag conferidosgrupo-20, que é o link oficial e conta comissão normalmente. Pode tentar de novo abaixo: se a Amazon liberar, passa a funcionar.
+              </p>
               <ol className="mb-4 list-decimal space-y-1 pl-4 text-xs text-apagado">
                 <li>Logado no Associados, abra um produto na amazon.com.br com a barra SiteStripe no topo e aperte F12 › Rede.</li>
                 <li>Na SiteStripe: Obter link › Texto › Link curto.</li>

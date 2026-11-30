@@ -102,7 +102,16 @@ def salvar_sessao(loja, curl_texto):
     curto = _gerar(loja, teste, cache=False)
     if curto:
         return True, f'conectado: teste gerou {curto}'
-    return False, _ler(STATUS, {}).get(loja, {}).get('detalhe') or 'não gerou o link de teste'
+    # sessão que não passou no teste não fica salva: senão o robô seguraria as ofertas dessa loja ("só link curto")
+    os.remove(f'{SESSOES}/{loja}.json')
+    st = _ler(STATUS, {})
+    msg = st.get(loja, {}).get('detalhe') or 'não gerou o link de teste'
+    st.pop(loja, None)
+    _gravar(STATUS, st, 0o644)
+    if loja == 'amazon' and '503' in msg:
+        msg = ('a Amazon bloqueia o servidor (responde "Algo deu errado" para o IP do datacenter). '
+               'Os posts da Amazon seguem com o link completo com a tag conferidosgrupo-20.')
+    return False, msg
 
 
 # ------------------------------------------------------------------ geração
@@ -141,6 +150,9 @@ def _pedir(req, url_alvo, loja):
         if not chave:
             raise RuntimeError('cURL da Amazon sem o parâmetro da URL longa')
         q[chave] = [url_alvo]
+        for k in list(q):
+            if k.lower() in ('storeid', 'tag'):
+                q[k] = [TAG_AMZ]  # sempre a tag dos grupos, qualquer que seja a escolhida na SiteStripe
         url = urllib.parse.urlunparse(pr._replace(query=urllib.parse.urlencode(q, doseq=True)))
     # cabeçalho HTTP só aceita latin-1: caractere fora disso (copiado do Chrome) vai em %XX, como o navegador manda
     def latin1(v):

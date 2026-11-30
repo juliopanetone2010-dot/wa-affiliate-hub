@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 
 async function post(corpo: unknown) {
   const r = await fetch('/api/painel/conexao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
@@ -8,6 +9,7 @@ async function post(corpo: unknown) {
 }
 
 export function FormCurl({ tipo }: { tipo: 'ml' | 'amazon' }) {
+  const router = useRouter()
   const [curl, setCurl] = useState('')
   const [res, setRes] = useState<{ ok: boolean; msg: string } | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -15,10 +17,10 @@ export function FormCurl({ tipo }: { tipo: 'ml' | 'amazon' }) {
     <div className="space-y-2">
       <label className="rotulo" htmlFor={`curl-${tipo}`}>Cole aqui o “Copiar como cURL (bash)”</label>
       <textarea id={`curl-${tipo}`} value={curl} onChange={(e) => setCurl(e.target.value)} rows={4}
-        placeholder="curl 'https://www.mercadolivre.com.br/affiliate-program/api/v2/affiliates/linkbuilder/createLink' -H ..."
+        placeholder={tipo === 'ml' ? "curl 'https://www.mercadolivre.com.br/affiliate-program/api/v2/affiliates/linkbuilder/createLink' -H ..." : "curl 'https://www.amazon.com.br/associates/sitestripe/getShortUrl?longUrl=...' -H ..."}
         className="w-full rounded-xl border border-borda bg-white p-3 font-mono text-[11px] outline-none focus:border-esmeralda" />
       <button disabled={!curl.trim() || ocupado} className="botao-pri w-full"
-        onClick={async () => { setOcupado(true); setRes(await post({ tipo, curl })); setOcupado(false); setCurl('') }}>
+        onClick={async () => { setOcupado(true); setRes(await post({ tipo, curl })); setOcupado(false); setCurl(''); router.refresh() }}>
         {ocupado ? 'Testando…' : 'Conectar e testar'}
       </button>
       {res && <p className={`text-xs font-medium ${res.ok ? 'text-esmeralda-escuro' : 'text-perigo'}`}>{res.msg}</p>}
@@ -27,6 +29,7 @@ export function FormCurl({ tipo }: { tipo: 'ml' | 'amazon' }) {
 }
 
 export function FormMeta() {
+  const router = useRouter()
   const [token, setToken] = useState('')
   const [conta, setConta] = useState('act_2017615452975840')
   const [res, setRes] = useState<{ ok: boolean; msg: string } | null>(null)
@@ -38,7 +41,7 @@ export function FormMeta() {
       <label className="rotulo" htmlFor="meta-token">Token do usuário do sistema (ads_read, sem validade)</label>
       <input id="meta-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} className="campo w-full font-mono" autoComplete="off" />
       <button disabled={!token.trim() || ocupado} className="botao-pri w-full"
-        onClick={async () => { setOcupado(true); setRes(await post({ tipo: 'meta', token, conta })); setOcupado(false); setToken('') }}>
+        onClick={async () => { setOcupado(true); setRes(await post({ tipo: 'meta', token, conta })); setOcupado(false); setToken(''); router.refresh() }}>
         {ocupado ? 'Testando…' : 'Conectar e testar'}
       </button>
       {res && <p className={`text-xs font-medium ${res.ok ? 'text-esmeralda-escuro' : 'text-perigo'}`}>{res.msg}</p>}
