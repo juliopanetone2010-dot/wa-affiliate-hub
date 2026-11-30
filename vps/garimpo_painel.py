@@ -147,7 +147,7 @@ def relevante(termo, nome):
     """O produto é o que foi pedido? Todas as palavras do termo (raiz de 5 letras) no nome, e não é acessório dele
     (busca de "papel higiênico" trazia suporte de papel higiênico com 70% off)."""
     n = _sem_acento(nome)
-    palavras = [w[:5] for w in _sem_acento(termo).split() if len(w) > 2 and w not in ENFEITE]
+    palavras = [w[:max(4, len(w) - 2)] for w in _sem_acento(termo).split() if len(w) > 2 and w not in ENFEITE]
     if palavras and not all(w in n for w in palavras):
         return False
     # a palavra principal tem que estar no começo do nome (o produto em si), não no meio ("tapete absorvente")
