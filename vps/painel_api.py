@@ -1193,8 +1193,10 @@ def post_whatsapp(corpo):
             return 200, {'ok': True, 'msg': 'já está conectado'}
         if not s:
             waha('POST', '/api/sessions', {'name': nome, 'start': True})
-        elif s.get('status') in ('STOPPED', 'FAILED'):
+        elif s.get('status') == 'STOPPED':
             waha('POST', f'/api/sessions/{nome}/start', {})
+        elif s.get('status') == 'FAILED':
+            waha('POST', f'/api/sessions/{nome}/restart', {})  # FAILED não aceita start: só restart volta a pedir o QR
         log_linha(f'painel: sessão WhatsApp {nome} iniciada pela dash para ler o QR')
         return 200, {'ok': True, 'msg': 'sessão iniciada: o QR aparece em alguns segundos'}
     if acao == 'usar_no_robo':
