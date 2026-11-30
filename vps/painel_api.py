@@ -1471,13 +1471,26 @@ def roi_dia(q):
     cliques = sum(int(diario[d].get('cliques') or 0) for d in dias)
     posts = sum(1 for p in todos_posts() if ini <= p['ts'] < fim and (not gsel or gsel in p['grupos']))
     tipo = collections.Counter()
+    # 30/11 Julio: "coloca pra eu ver a receita da amazon e ml" (comissão e valor vendido por loja)
+    loja = {'ml': collections.Counter(), 'amazon': collections.Counter()}
     for l in vendas:
-        tipo[l.get('tipo') or '?'] += l.get('comissao') or 0
+        f = 'amazon' if l.get('fonte') == 'amazon' else 'ml'
+        if f == 'ml':
+            tipo[l.get('tipo') or '?'] += l.get('comissao') or 0
+        loja[f]['comissao'] += float(l.get('comissao') or 0)
+        loja[f]['vendas'] += int(l.get('vendas') or 1) if f == 'ml' else int(l.get('vendas') or 0)
+        loja[f]['receita'] += float(l.get('valor') or 0)
+        if f == 'amazon':
+            loja[f]['comissao_other' if l.get('tag') == 'Other' else 'comissao_grupo'] += float(l.get('comissao') or 0)
+            loja[f]['pedidos'] += int(l.get('pedidos') or 0)
+            loja[f]['receita_pedida'] += float(l.get('receita_pedida') or 0)
+    por_loja = {k: {kk: round(vv, 2) for kk, vv in v.items()} for k, v in loja.items()}
+    por_loja['amazon']['atualizado'] = ((comissoes().get('importado') or {}).get('amazon') or {}).get('quando')
     return {'de': a, 'ate': b, 'comissao': com, 'gasto': gasto, 'lucro': round(com - gasto, 2),
             'roi_pct': round(100 * (com - gasto) / gasto, 1) if gasto else None, 'entradas': ent, 'cliques_ml': cliques,
             'epc': round(com / cliques, 2) if cliques else None, 'posts': posts,
             'comissao_por_post': round(com / posts, 2) if posts else None,
-            'por_tipo': {k: round(v, 2) for k, v in tipo.items()}, 'vendas': vendas[:200],
+            'por_tipo': {k: round(v, 2) for k, v in tipo.items()}, 'por_loja': por_loja, 'vendas': vendas[:200],
             'atualizado_ml': (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('atualizado'), 'grupo': gsel,
             'comissao_da_conta': bool(gsel),
             'grupos': [{'id': g['id'], 'nome': g['nome']} for g in grupos_nossos() if (ler_json(f'{WAHA}/membros-por-grupo.json', {}) or {}).get(g['id'])]}

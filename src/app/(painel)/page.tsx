@@ -83,13 +83,20 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             <div className="flex flex-col justify-between gap-4 rounded-[30px] bg-noite p-6 text-white shadow-cartao sm:col-span-2 xl:col-span-1 xl:row-span-2">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] text-slate-400">Comissão {P}{grupo ? ' · todos os grupos' : ''}</span>
-                <span className="rounded-full bg-lima px-2.5 py-1 text-[11px] font-bold text-noite">ML · API</span>
+                <span className="rounded-full bg-lima px-2.5 py-1 text-[11px] font-bold text-noite">ML + Amazon</span>
               </div>
               <div>
                 <div className="num numero whitespace-nowrap text-[clamp(34px,3.4vw,50px)] leading-none">{v ? brl(v.comissao) : '—'}</div>
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                  <span className="text-lima">● diretas {brl(v?.por_tipo?.DIRECT || 0)}</span>
-                  <span className="text-sky-300">● indiretas {brl(v?.por_tipo?.INDIRECT || 0)}</span>
+                {/* 30/11 Julio: "coloca pra eu ver a receita da amazon e ml" */}
+                <div className="mt-4 space-y-2 text-xs">
+                  <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2">
+                    <span className="text-lima">● Mercado Livre</span>
+                    <span className="text-right"><b className="numero text-sm text-white">{brl(v?.por_loja?.ml?.comissao || 0)}</b><span className="block text-[10.5px] text-slate-400">vendeu {brl(v?.por_loja?.ml?.receita || 0)} · diretas {brl(v?.por_tipo?.DIRECT || 0)} · indiretas {brl(v?.por_tipo?.INDIRECT || 0)}</span></span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2">
+                    <span className="text-amber-300">● Amazon</span>
+                    <span className="text-right"><b className="numero text-sm text-white">{brl(v?.por_loja?.amazon?.comissao || 0)}</b><span className="block text-[10.5px] text-slate-400">grupos {brl(v?.por_loja?.amazon?.comissao_grupo || 0)} · other {brl(v?.por_loja?.amazon?.comissao_other || 0)} · enviados {brl(v?.por_loja?.amazon?.receita || 0)}{v?.por_loja?.amazon?.pedidos ? ` · ${v.por_loja.amazon.pedidos} pedidos (${brl(v.por_loja.amazon.receita_pedida || 0)})` : ''}</span></span>
+                  </div>
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-xs">

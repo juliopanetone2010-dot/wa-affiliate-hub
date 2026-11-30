@@ -34,8 +34,8 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
 
   return (
     <>
-      <Cabecalho titulo="ROI e comissões" sub={`Comissão do Mercado Livre (API do painel, atualiza a cada 30 min) contra gasto do Meta Ads · ${janela}`}
-        ajuda="Comissão: vem sozinha do painel de afiliados do Mercado Livre (vendas diretas = compraram o produto do link; indiretas = compraram outra coisa depois do clique). Gasto: Meta Ads pela API. ROI = (comissão − gasto) ÷ gasto. EPC = comissão por clique no link do ML. Escolha um dia para ver cada venda daquele dia. Amazon não tem API e bloqueia o servidor: a comissão dela entra pelo CSV, no fim da página.">
+      <Cabecalho titulo="ROI e comissões" sub={`Comissão do Mercado Livre e da Amazon contra o gasto do Meta Ads · ${janela}`}
+        ajuda="Comissão: vem sozinha do painel de afiliados do Mercado Livre (vendas diretas = compraram o produto do link; indiretas = compraram outra coisa depois do clique). Gasto: Meta Ads pela API. ROI = (comissão − gasto) ÷ gasto. EPC = comissão por clique no link do ML. Escolha um dia para ver cada venda daquele dia. Amazon: o servidor gera e baixa o relatório Tracking-Id da Central de Associados e conta só a tag conferidosgrupo-20; a comissão entra quando a Amazon envia o pedido (pedido feito e ainda não enviado aparece à parte).">
         <Periodo base="/roi" periodo={periodo} dia={sp.dia} grupo={sp.grupo} />
       </Cabecalho>
       <Aviso erro={dd.erro || s.erro} />
@@ -44,8 +44,8 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
       {d && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <Stat rotulo="Comissão" valor={brl(d.comissao)} icone="dinheiro"
-              detalhe={<span>diretas {brl(d.por_tipo?.DIRECT || 0)} · indiretas {brl(d.por_tipo?.INDIRECT || 0)}</span>} />
+            <Stat rotulo="Comissão (ML + Amazon)" valor={brl(d.comissao)} icone="dinheiro"
+              detalhe={<span>ML {brl(d.por_loja?.ml?.comissao || 0)} · Amazon {brl(d.por_loja?.amazon?.comissao || 0)}</span>} />
             <Stat rotulo="Investimento em anúncios" valor={brl(d.gasto)} icone="anuncio" tom="rosa" detalhe={<span>{temMeta ? 'Meta Ads (API)' : 'lançado à mão'}</span>} />
             <StatEscuro rotulo="Lucro · ROI" valor={brl(d.lucro)} detalhe={<span>ROI {d.roi_pct == null ? '—' : `${Math.round(d.roi_pct)}%`} · (comissão − gasto) ÷ gasto{d.comissao_da_conta ? ' · comissão é da conta toda, gasto só deste grupo' : ''}</span>} />
             <Stat rotulo="EPC (comissão por clique)" valor={d.epc == null ? '—' : brl(d.epc)} icone="seta" tom="indigo" detalhe={<span>{num(d.cliques_ml)} cliques nos links do ML</span>} />
@@ -53,8 +53,22 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
               detalhe={<span>{num(d.posts)} posts · {num(d.entradas)} entradas · {d.entradas ? `${brl(d.comissao / d.entradas)}/entrada` : ''}</span>} />
           </div>
 
+          {/* 30/11 Julio: "coloca pra eu ver a receita da amazon e ml" */}
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="cartao p-5">
+              <div className="flex items-center justify-between"><span className="rotulo">Mercado Livre</span><span className="pilula bg-lima text-noite">API do painel</span></div>
+              <div className="numero mt-2 text-3xl">{brl(d.por_loja?.ml?.comissao || 0)}</div>
+              <div className="mt-1 text-xs text-apagado">comissão de {num(d.por_loja?.ml?.vendas || 0)} vendas · valor vendido {brl(d.por_loja?.ml?.receita || 0)} · diretas {brl(d.por_tipo?.DIRECT || 0)} · indiretas {brl(d.por_tipo?.INDIRECT || 0)}</div>
+            </div>
+            <div className="cartao p-5">
+              <div className="flex items-center justify-between"><span className="rotulo">Amazon · grupos + Other</span><span className="pilula bg-amber-50 text-amber-800">relatório Tracking-Id</span></div>
+              <div className="numero mt-2 text-3xl">{brl(d.por_loja?.amazon?.comissao || 0)}</div>
+              <div className="mt-1 text-xs text-apagado">tag conferidosgrupo-20 {brl(d.por_loja?.amazon?.comissao_grupo || 0)} · Other (venda sem tag identificada) {brl(d.por_loja?.amazon?.comissao_other || 0)} · comissão de {num(d.por_loja?.amazon?.vendas || 0)} produtos enviados ({brl(d.por_loja?.amazon?.receita || 0)}){d.por_loja?.amazon?.pedidos ? ` · ${d.por_loja.amazon.pedidos} pedidos feitos no período (${brl(d.por_loja.amazon.receita_pedida || 0)}), a comissão entra quando a Amazon envia` : ''}{d.por_loja?.amazon?.atualizado ? ` · lido ${d.por_loja.amazon.atualizado}` : ''}</div>
+            </div>
+          </div>
+
           <div className="mt-6 grid gap-6 xl:grid-cols-3">
-            <Secao titulo="De onde vem a comissão" sub="Direta = comprou o produto do link; indireta = comprou outra coisa depois do clique">
+            <Secao titulo="De onde vem a comissão do ML" sub="Direta = comprou o produto do link; indireta = comprou outra coisa depois do clique">
               <Rosca a={d.por_tipo?.DIRECT || 0} b={d.por_tipo?.INDIRECT || 0} rotuloA="diretas" rotuloB="indiretas" />
             </Secao>
             <Secao titulo="Categorias que mais rendem" sub="Comissão do período por categoria do ML">

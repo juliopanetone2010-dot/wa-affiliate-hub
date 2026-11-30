@@ -304,11 +304,11 @@ def _xlsx_linhas(b):
     return out
 
 
-def _linha_grupo(tabela):
-    """Linha da tag dos grupos no Tracking-Id -> dict; None se não tem (dia sem clique)."""
+def _linha_grupo(tabela, alvo=TAG):
+    """Linha de uma tag no Tracking-Id (padrão: a dos grupos; 'other' = venda que a Amazon não liga a uma tag) -> dict."""
     cab = [c.lower() for c in tabela[0]] if tabela else []
     for l in tabela[1:]:
-        if l and TAG in l[0].lower():
+        if l and (l[0].strip().lower() == 'other' if alvo == 'other' else alvo in l[0].lower()):
             d = dict(zip(cab, l))
             def n(*chaves):
                 for k in chaves:
@@ -337,10 +337,27 @@ def _pedir_relatorio(exp, dia):
         return resp.read().decode('utf-8', 'replace')
 
 
+def _renovar_token(*reqs):
+    """O "authorization: Bearer" do cURL vence em ~1 h; os cookies duram. A página da Central traz um token novo
+    (associateIdentityToken) a cada carga: pega ele e troca nas chamadas."""
+    h = {k: v for k, v in _cab(reqs[0]).items() if k.lower() in ('cookie', 'user-agent', 'accept-language')}
+    html = urllib.request.urlopen(urllib.request.Request('https://associados.amazon.com.br/p/reporting/earnings', headers=h),
+                                  timeout=30).read().decode('utf-8', 'replace')
+    m = re.search(r'associateIdentityToken\\?"\s*:\s*\\?"([A-Za-z0-9._\-]{50,})', html)
+    if not m:
+        return False
+    for r in reqs:
+        for k in list(r['headers']):
+            if k.lower() == 'authorization':
+                r['headers'][k] = 'Bearer ' + m.group(1)
+    return True
+
+
 def rodada_download():
     exp, st = ler(f'{MEU}/sessoes/amazon_export.json', None), ler(f'{MEU}/sessoes/amazon_status.json', None)
     if not exp or not st:
         return None
+    _renovar_token(st, exp)
     ped = ler(PEDIDOS, {'dias': {}, 'pendente': None})
     loja = re.search(r'store_id=([\w-]+)', st['url']).group(1)
     lista = json.loads(urllib.request.urlopen(urllib.request.Request(st['url'], headers=_cab(st)), timeout=30).read())
@@ -351,7 +368,10 @@ def rodada_download():
         if x and x['status'] in ('FILE_GENERATED', 'RECORD_LIMIT_EXCEEDED') and x.get('file_path'):
             b = urllib.request.urlopen(urllib.request.Request(DOWNLOAD.format(loja=loja, arq=x['file_path']),
                                                               headers=_cab(st, {'cookie', 'user-agent', 'accept-language'})), timeout=60).read()
-            ped['dias'][pend['dia']] = {**(_linha_grupo(_xlsx_linhas(b)) or {'ganhos': 0, 'pedidos': 0}),
+            tab = _xlsx_linhas(b)
+            # 30/11 Julio: "coloca other também" (venda sem tag identificada entra na Amazon, separada da tag dos grupos)
+            ped['dias'][pend['dia']] = {**(_linha_grupo(tab) or {'ganhos': 0, 'pedidos': 0}),
+                                        'other': _linha_grupo(tab, 'other') or {'ganhos': 0, 'pedidos': 0},
                                         'lido': datetime.now(BRT).strftime('%Y-%m-%d %H:%M')}
             ped['pendente'] = None
         elif x and x['status'] == 'NO_DATA':
@@ -378,18 +398,21 @@ def rodada_download():
     gravar(PEDIDOS, ped)
     # grava no comissoes.json (uma linha por dia com ganho; o ROI soma por data)
     # cada entrada de ped['dias'] é o ACUMULADO de ANCORA até o dia; o dia = diferença para o último acumulado visível
-    linhas, ant = [], {'ganhos': 0.0, 'enviados': 0, 'pedidos': 0, 'receita_enviada': 0.0, 'receita_pedida': 0.0}
-    for d, x in sorted(ped['dias'].items()):
-        if x.get('ganhos') is None:
-            continue  # a Amazon escondeu ("-"): fica para o próximo acumulado visível
-        dif = {k: float(x.get(k) or 0) - float(ant[k] or 0) for k in ant}
-        ant = {k: x.get(k) or 0 for k in ant}
-        if abs(dif['ganhos']) < 0.005 and not dif['pedidos']:
-            continue
-        linhas.append({'fonte': 'amazon', 'data': d, 'produto': 'Amazon (tag conferidosgrupo-20)', 'chave': '',
-                       'vendas': int(dif['enviados']), 'comissao': round(dif['ganhos'], 2), 'cliques': 0, 'tipo': 'DIRECT',
-                       'status': 'enviado', 'categoria': '', 'foto': '', 'loja': 'Amazon', 'valor': round(dif['receita_enviada'], 2),
-                       'pedidos': int(dif['pedidos']), 'receita_pedida': round(dif['receita_pedida'], 2), 'tag': f'{TAG}-20'})
+    linhas = []
+    for serie, rotulo, tagv in (('grupo', 'Amazon (tag conferidosgrupo-20)', f'{TAG}-20'), ('other', 'Amazon (Other, sem tag)', 'Other')):
+        ant = {'ganhos': 0.0, 'enviados': 0, 'pedidos': 0, 'receita_enviada': 0.0, 'receita_pedida': 0.0}
+        for d, x0 in sorted(ped['dias'].items()):
+            x = x0 if serie == 'grupo' else x0.get('other')
+            if not x or x.get('ganhos') is None:
+                continue  # a Amazon escondeu ("-") ou dia lido antes do Other: fica para o próximo acumulado visível
+            dif = {k: float(x.get(k) or 0) - float(ant[k] or 0) for k in ant}
+            ant = {k: x.get(k) or 0 for k in ant}
+            if abs(dif['ganhos']) < 0.005 and not dif['pedidos']:
+                continue
+            linhas.append({'fonte': 'amazon', 'data': d, 'produto': rotulo, 'chave': '',
+                           'vendas': int(dif['enviados']), 'comissao': round(dif['ganhos'], 2), 'cliques': 0, 'tipo': 'DIRECT',
+                           'status': 'enviado', 'categoria': '', 'foto': '', 'loja': 'Amazon', 'valor': round(dif['receita_enviada'], 2),
+                           'pedidos': int(dif['pedidos']), 'receita_pedida': round(dif['receita_pedida'], 2), 'tag': tagv})
     c = ler(f'{MEU}/comissoes.json', {'linhas': [], 'importado': {}})
     c['linhas'] = [l for l in c.get('linhas', []) if l.get('fonte') != 'amazon'] + linhas
     dias_ok = sorted(ped['dias'])
@@ -398,7 +421,7 @@ def rodada_download():
                                                'via': 'relatório Tracking-Id da Central de Associados'}
     gravar(f'{MEU}/comissoes.json', c)
     tot = sum(l['comissao'] for l in linhas)
-    status(True, f'{len(dias_ok)} de {DIAS} dias lidos · R$ {tot:.2f} da tag {TAG}-20' + (f' · gerando {ped["pendente"]["dia"]}' if ped.get('pendente') else ''))
+    status(True, f'{len(dias_ok)} de {DIAS} dias lidos · R$ {tot:.2f} na Amazon (tag dos grupos + Other)' + (f' · gerando {ped["pendente"]["dia"]}' if ped.get('pendente') else ''))
     return f'{len(dias_ok)} dias, R$ {tot:.2f}'
 
 
