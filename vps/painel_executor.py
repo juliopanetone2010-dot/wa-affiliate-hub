@@ -856,6 +856,61 @@ def processar():
         rodar_piloto()
     except Exception as e:  # noqa: BLE001
         r.log(f'painel: piloto falhou: {type(e).__name__}: {str(e)[:120]}')
+    try:
+        rodar_tapa_buraco()
+    except Exception as e:  # noqa: BLE001
+        r.log(f'painel: tapa-buraco falhou: {type(e).__name__}: {str(e)[:120]}')
+
+
+# ------------------------------------------------------------------ tapa-buraco (30/11)
+# Julio: "por que às vezes tem delay entre as ofertas de mais tempo, sendo que coloquei de 3 em 3?". O Mercado fica
+# 10-20 min sem post quando o espelho e o robô não acham oferta (e a Amazon está em pausa). Quando o funil passa do
+# dobro do intervalo sem postar e a fila do painel está vazia, garimpa no ML (preço de agora, Central de Afiliados) os
+# produtos do nicho com bom desconto que não saíram nas últimas 24 h e posta um. Resultado da busca guardado 20 min.
+TAPA = f'{MEU}/tapa-buraco{SUF}.json'
+TERMOS_TAPA = {
+    'acai': ['café', 'sabão para roupas', 'amaciante', 'papel higiênico', 'fralda', 'detergente', 'creme dental',
+             'shampoo', 'desodorante', 'chocolate', 'azeite', 'cerveja', 'ração para cães', 'leite em pó', 'desinfetante'],
+    'casa': ['ar condicionado split inverter', 'air fryer', 'ventilador', 'jogo de panelas', 'aspirador de pó',
+             'cafeteira', 'liquidificador', 'smart tv', 'geladeira frost free', 'lavadora de alta pressão', 'parafusadeira'],
+}
+
+
+def rodar_tapa_buraco():
+    if FUNIL not in TERMOS_TAPA or ler(TAPA, {}).get('desligado'):
+        return
+    c = r.config()
+    agora_ = agora()
+    if not r.na_janela(c, agora_) or r.status_sessao() != 'WORKING':
+        return
+    if (ler(PRIORIDADE, {'itens': []}).get('itens')):
+        return  # a fila do painel já vai preencher
+    passo = float(c.get('ESPELHO_INTERVALO_MIN') or 3)
+    ult = ultima_post()
+    parado = (agora_ - ult).total_seconds() / 60 if ult else 999
+    if parado < max(2 * passo, 5):
+        return
+    est = ler(TAPA, {})
+    itens = est.get('itens') or []
+    if not itens or time.time() - float(est.get('busca_ts') or 0) > 20 * 60:
+        import random
+        import garimpo_painel as gp
+        termos = random.sample(TERMOS_TAPA[FUNIL], min(5, len(TERMOS_TAPA[FUNIL])))
+        res = gp.garimpar(termos, desconto_min=max(25.0, float(c.get('DESCONTO_MIN') or 25)), por_termo=3, ignorar_min=24 * 60)
+        itens = [i for i in res.get('itens', []) if not i.get('postado_em')]
+        itens.sort(key=lambda i: (i.get('desconto') or 0), reverse=True)
+        est = {'busca_ts': time.time(), 'termos': termos, 'itens': itens[:15]}
+    while itens:
+        i = itens.pop(0)
+        if ja_postado(i['url'], 24 * 60):
+            continue
+        ok, det = postar_garimpo({**i, 'funil': NOME_FUNIL}, janela_min=24 * 60)
+        r.log(f'painel: tapa-buraco {NOME_FUNIL} ({parado:.0f} min sem post): {i["nome"][:50]} -> {det}')
+        if ok:
+            est['postados'] = int(est.get('postados') or 0) + 1
+            break
+    est['itens'] = itens
+    gravar(TAPA, est)
 
 
 if __name__ == '__main__':
