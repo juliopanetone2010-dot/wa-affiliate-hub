@@ -864,6 +864,59 @@ def processar():
         rodar_tapa_buraco()
     except Exception as e:  # noqa: BLE001
         r.log(f'painel: tapa-buraco falhou: {type(e).__name__}: {str(e)[:120]}')
+    try:
+        rodar_foco_ar()
+    except Exception as e:  # noqa: BLE001
+        r.log(f'painel: foco-ar falhou: {type(e).__name__}: {str(e)[:120]}')
+
+
+# ------------------------------------------------------------------ foco em ar pelo servidor (30/11)
+# Antes a tarefa do PC "conferidos-ar-condicionado" garimpava ar no Chrome e chamava posta_ar.py. Julio: "quero que
+# funcione tudo a partir do server". Agora o executor do Casa faz o mesmo: a cada 10 min, se o último ar saiu há 10+
+# min, garimpa ar no ML pela Central de Afiliados (preço de agora, Pix quando houver) e posta 1, sem repetir aparelho
+# em 6 h (regra do posta_ar.py de 26/11). Busca guardada 20 min.
+FOCO_AR = f'{MEU}/foco-ar.json'
+TERMOS_AR = ['ar condicionado split inverter', 'ar condicionado split 12000 btus', 'ar condicionado split 9000 btus',
+             'ar condicionado split 18000 btus']
+
+
+def rodar_foco_ar():
+    if FUNIL != 'casa' or ler(FOCO_AR, {}).get('desligado'):
+        return
+    c = r.config()
+    agora_ = agora()
+    if not r.na_janela(c, agora_) or r.status_sessao() != 'WORKING':
+        return
+    a_cada = float(ler(FOCO_AR, {}).get('a_cada_min') or 10)
+    corte6 = (agora_ - timedelta(hours=6)).strftime('%Y-%m-%d %H:%M:%S')
+    ult_ar, ja6 = None, set()
+    for x in r.postadas()[-400:]:
+        if re.search(r"(^|[^a-z])ar[- ]?condicionado|(^|[^a-z])ar cond", (x.get("nome") or ""), re.I):
+            ult_ar = x.get('data_brt') or ult_ar
+            if (x.get('data_brt') or '') >= corte6:
+                ja6.add(x.get('url_produto'))
+                ja6.add(x.get('pid'))
+    if ult_ar and (agora_ - datetime.strptime(ult_ar, '%Y-%m-%d %H:%M:%S').replace(tzinfo=agora_.tzinfo)).total_seconds() < a_cada * 60:
+        return
+    est = ler(FOCO_AR, {})
+    itens = est.get('itens') or []
+    if not itens or time.time() - float(est.get('busca_ts') or 0) > 20 * 60:
+        import garimpo_painel as gp
+        res = gp.garimpar(TERMOS_AR, desconto_min=10, por_termo=6, ignorar_min=6 * 60)
+        itens = [i for i in res.get('itens', []) if i.get('por', 0) >= 900]  # aparelho de verdade (sem peça/suporte)
+        itens.sort(key=lambda i: ((i.get('desconto') or 0) >= 25, i.get('desconto') or 0), reverse=True)
+        est = {**est, 'busca_ts': time.time(), 'itens': itens[:20]}
+    while itens:
+        i = itens.pop(0)
+        if i['url'] in ja6 or i.get('mlb') in ja6 or i.get('chave') in ja6 or ja_postado(i['url'], 6 * 60):
+            continue
+        ok, det = postar_garimpo({**i, 'funil': 'casa'}, janela_min=6 * 60)
+        r.log(f'painel: foco-ar (servidor): {i["nome"][:50]} R$ {i["por"]:.2f} ({i.get("desconto")}%) -> {det}')
+        if ok:
+            est['postados'] = int(est.get('postados') or 0) + 1
+            break
+    est['itens'] = itens
+    gravar(FOCO_AR, est)
 
 
 # ------------------------------------------------------------------ tapa-buraco (30/11)
