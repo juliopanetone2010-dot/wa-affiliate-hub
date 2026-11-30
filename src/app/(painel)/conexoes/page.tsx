@@ -1,6 +1,7 @@
 import { painelSeguro } from '@/lib/painel'
 import { Aviso, Cabecalho, Secao } from '@/components/ui'
 import { ChaveSoCurto, FormCurl, FormMeta } from '@/components/Conexoes'
+import Atualizacao from '@/components/Atualizacao'
 
 function Estado({ x }: { x: any }) {
   if (!x?.conectado) return <span className="pilula bg-slate-100 text-slate-600">não conectado</span>
@@ -18,6 +19,7 @@ export default async function Conexoes() {
       <Aviso erro={erro} />
       {d && (
         <>
+          <div className="mb-6"><Atualizacao dados={d.atualizacao || {}} /></div>
           <div className="mb-6 grid gap-4 md:grid-cols-3">
             <div className="cartao p-5">
               <div className="rotulo">Links curtos hoje</div>

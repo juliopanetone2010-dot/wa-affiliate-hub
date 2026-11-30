@@ -1244,6 +1244,12 @@ def conexoes():
     out['meta'] = {'conectado': bool(m), 'conta': (m or {}).get('conta'), 'desde': (m or {}).get('salvo'),
                    'erro': (m or {}).get('erro')}
     out['so_curto'] = enc.config().get('so_curto', True)
+    try:
+        import atualizacao
+        out['atualizacao'] = atualizacao.resumo()
+    except Exception:  # noqa: BLE001
+        out['atualizacao'] = {}
+    out['atualizacao']['meta'] = {'checa_min': 15, 'lido': datetime.fromtimestamp(_META_CACHE['t'], BRT).strftime('%d/%m %H:%M') if _META_CACHE.get('t') else None}
     # quanto dos posts de hoje saiu com link curto oficial
     hoje = inicio_do_dia_brt()
     ps = [p for p in todos_posts() if p['ts'] >= hoje and p['link'] and any(k in (p['loja'] or '').lower() for k in ('mercado', 'amazon'))]

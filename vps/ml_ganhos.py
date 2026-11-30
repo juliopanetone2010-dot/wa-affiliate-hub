@@ -124,6 +124,15 @@ def main():
                                                           'unidades': x.get('quantity', 0), 'ganhos': x.get('earnings', 0)}
                                               for x in diario.get('item_list', [])}})
     status(True, f'{len(linhas)} vendas em {DIAS} dias')
+    try:
+        import sys as _s
+        _s.path.insert(0, MEU)
+        import atualizacao
+        hoje_s = str(hoje)
+        atualizacao.registrar('ml', [len(linhas), round(sum(l['comissao'] for l in linhas), 2),
+                                     [(x['date'], x.get('touchpoints'), x.get('earnings')) for x in diario.get('item_list', []) if str(x.get('date', '')) >= str(hoje - timedelta(days=2))]], 15)
+    except Exception:  # noqa: BLE001
+        pass
     print(f'{len(linhas)} vendas; R$ {sum(l["comissao"] for l in linhas):.2f}')
 
 

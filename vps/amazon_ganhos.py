@@ -421,6 +421,14 @@ def rodada_download():
                                                'via': 'relatório Tracking-Id da Central de Associados'}
     gravar(f'{MEU}/comissoes.json', c)
     tot = sum(l['comissao'] for l in linhas)
+    try:
+        import atualizacao
+        ult = sorted(ped['dias'])[-1] if ped['dias'] else None
+        x = ped['dias'].get(ult) or {}
+        # só o acumulado mais recente diz se a Amazon publicou número novo
+        atualizacao.registrar('amazon', [ult, x.get('ganhos'), x.get('pedidos'), (x.get('other') or {}).get('ganhos')], 10)
+    except Exception:  # noqa: BLE001
+        pass
     status(True, f'{len(dias_ok)} de {DIAS} dias lidos · R$ {tot:.2f} na Amazon (tag dos grupos + Other)' + (f' · gerando {ped["pendente"]["dia"]}' if ped.get('pendente') else ''))
     return f'{len(dias_ok)} dias, R$ {tot:.2f}'
 
