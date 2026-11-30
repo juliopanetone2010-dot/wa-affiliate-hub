@@ -908,11 +908,15 @@ def rodar_foco_ar():
         itens = [i for i in res.get('itens', []) if i.get('por', 0) >= 900]  # aparelho de verdade (sem peça/suporte)
         itens.sort(key=lambda i: ((i.get('desconto') or 0) >= 25, i.get('desconto') or 0), reverse=True)
         est = {**est, 'busca_ts': time.time(), 'itens': itens[:20]}
+    falhou = {k: t for k, t in (est.get('falhou') or {}).items() if time.time() - t < 6 * 3600}
     while itens:
         i = itens.pop(0)
-        if i['url'] in ja6 or i.get('mlb') in ja6 or i.get('chave') in ja6 or ja_postado(i['url'], 6 * 60):
+        if i['url'] in ja6 or i.get('mlb') in ja6 or i.get('chave') in ja6 or i['url'] in falhou or ja_postado(i['url'], 6 * 60):
             continue
         ok, det = postar_garimpo({**i, 'funil': 'casa'}, janela_min=6 * 60)
+        if not ok:
+            falhou[i['url']] = time.time()  # sem foto boa etc.: não insiste por 6 h
+        est['falhou'] = falhou
         r.log(f'painel: foco-ar (servidor): {i["nome"][:50]} R$ {i["por"]:.2f} ({i.get("desconto")}%) -> {det}')
         if ok:
             est['postados'] = int(est.get('postados') or 0) + 1

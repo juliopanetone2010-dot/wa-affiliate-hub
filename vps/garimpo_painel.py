@@ -160,7 +160,8 @@ def relevante(termo, nome):
         return False
     # a palavra principal tem que estar no começo do nome (o produto em si), não no meio ("tapete absorvente")
     inicio = [w for w in re.findall(r'[a-z0-9]+', n) if w not in ('kit', 'com', 'de', 'para', 'unidades', 'un', 'und', 'pacote', 'combo', 'leve', 'pague') and not w.isdigit() and not re.fullmatch(r'kit\d+|\d+x?|\d+un', w)][:3]
-    if len(palavras) == 1 and not any(x.startswith(palavras[0]) for x in inicio[:2]):
+    # palavra única: o nome tem que COMEÇAR com ela ("café" não pega "Filtro de Café"; 30/11 interagir)
+    if len(palavras) == 1 and not (inicio and inicio[0].startswith(palavras[0])):
         return False
     t = _sem_acento(termo)
     return not any(x.startswith(a) for x in inicio[:2] for a in ACESSORIO if a not in t)
