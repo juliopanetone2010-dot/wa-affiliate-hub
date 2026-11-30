@@ -343,17 +343,33 @@ def fluxo_grupos(desde, ate=None):
     return out
 
 
-def resumo():
+PERIODOS = {'hoje': 'hoje', 'ontem': 'ontem', '7d': 'últimos 7 dias', '30d': 'últimos 30 dias'}
+
+
+def janela(periodo, t):
+    """(início, fim, início da comparação, fim da comparação) do período escolhido na dash."""
+    hoje = inicio_do_dia_brt(t)
+    if periodo == 'ontem':
+        return hoje - 86400, hoje, hoje - 2 * 86400, hoje - 86400
+    if periodo in ('7d', '30d'):
+        n = 7 if periodo == '7d' else 30
+        return t - n * 86400, t + 1, t - 2 * n * 86400, t - n * 86400
+    return hoje, t + 1, hoje - 86400, t - 86400  # hoje x ontem até a mesma hora
+
+
+def resumo(q=None):
     t = agora()
+    periodo = (q or {}).get('periodo') if (q or {}).get('periodo') in PERIODOS else 'hoje'
+    ini, fim, cini, cfim = janela(periodo, t)
     hoje = inicio_do_dia_brt(t)
     ontem = hoje - 86400
     posts = todos_posts()
     esp = todo_espelho()
     membros_atual = ler_json(f'{WAHA}/membros-por-grupo.json', {}) or {}
     grupos = grupos_nossos()
-    fl_hoje, fl_ontem, fl_7d = fluxo_grupos(hoje), fluxo_grupos(ontem, hoje), fluxo_grupos(t - 7 * 86400)
+    fl_hoje, fl_ontem, fl_7d = fluxo_grupos(ini, fim), fluxo_grupos(ontem, hoje), fluxo_grupos(t - 7 * 86400)
     entradas = ENTRADAS.ler()
-    ent_anuncio_hoje = collections.Counter(e['grupo'] for e in entradas if e['ts'] >= hoje)
+    ent_anuncio_hoje = collections.Counter(e['grupo'] for e in entradas if ini <= e['ts'] < fim)
 
     lista = []
     vistos = set()
@@ -366,7 +382,7 @@ def resumo():
         if atual is None and not fl_7d.get(gid):
             continue  # grupo antigo sem leitura recente
         h, o, s = fl_hoje.get(gid, {}), fl_ontem.get(gid, {}), fl_7d.get(gid, {})
-        ph = sum(1 for p in posts if p['ts'] >= hoje and gid in p['grupos'])
+        ph = sum(1 for p in posts if ini <= p['ts'] < fim and gid in p['grupos'])
         lista.append({
             'id': gid, 'nome': g['nome'], 'funil': g['funil'], 'membros': atual,
             'entradas_hoje': h.get('entradas', 0), 'saidas_hoje': h.get('saidas', 0),
@@ -396,23 +412,24 @@ def resumo():
         if d in dias:
             dias[d] += 1
 
-    esp_hoje = collections.Counter(e['situacao'] for e in esp if e['ts'] >= hoje)
+    esp_hoje = collections.Counter(e['situacao'] for e in esp if ini <= e['ts'] < fim)
     ult = {}
     for p in posts:
         if p['ts'] > ult.get(p['funil'], 0):
             ult[p['funil']] = p['ts']
     total = sum((x['membros'] or 0) for x in lista)
-    fl_ont_ate = fluxo_grupos(ontem, t - 86400)
+    fl_ont_ate = fluxo_grupos(cini, cfim)
     ids = {x['id'] for x in lista}
     return {
+        'periodo': periodo, 'periodo_nome': PERIODOS[periodo],
         'ontem_ate_agora': {
-            'posts': sum(1 for p in posts if ontem <= p['ts'] < t - 86400),
+            'posts': sum(1 for p in posts if cini <= p['ts'] < cfim),
             'entradas': sum(v['entradas'] for g, v in fl_ont_ate.items() if g in ids),
             'saidas': sum(v['saidas'] for g, v in fl_ont_ate.items() if g in ids),
         },
         'agora': ts_brt(t),
         'membros_total': total,
-        'posts_hoje': sum(1 for p in posts if p['ts'] >= hoje),
+        'posts_hoje': sum(1 for p in posts if ini <= p['ts'] < fim),
         'posts_ontem': sum(1 for p in posts if ontem <= p['ts'] < hoje),
         'posts_ultima_hora': sum(1 for p in posts if p['ts'] >= t - 3600),
         'ultimo_post': {k: ts_brt(v) for k, v in ult.items()},
@@ -1013,7 +1030,7 @@ def post_conexao(corpo):
 
 
 ROTAS_GET = {
-    '/saude': lambda q: saude(), '/resumo': lambda q: resumo(), '/posts': lista_posts, '/fila': lambda q: fila(),
+    '/saude': lambda q: saude(), '/resumo': resumo, '/posts': lista_posts, '/fila': lambda q: fila(),
     '/concorrentes': concorrentes, '/em-alta': lambda q: {'itens': em_alta(float(q.get('horas', 6)), int(q.get('minimo', 2)), q.get('funil'))[:80]},
     '/ranking': ranking, '/anuncios': lambda q: anuncios(), '/roi': roi, '/config': lambda q: config(),
     '/membros': lambda q: {'series': serie_membros(int(q.get('dias', 7))), 'grupos': grupos_nossos()},

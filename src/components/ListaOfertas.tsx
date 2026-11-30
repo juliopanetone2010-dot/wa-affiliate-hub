@@ -85,10 +85,10 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
           </div>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-          {itens.map((i) => {
+          {itens.map((i, idx) => {
             const marcado = sel.has(i.chave)
             return (
-              <article key={i.chave + (i.data || '') + (i.funil || '')} className={`cartao relative flex gap-3 p-3 transition ${marcado ? 'ring-2 ring-esmeralda' : ''}`}>
+              <article key={`${idx}-${i.chave}`} className={`cartao relative flex gap-3 p-3 transition ${marcado ? 'ring-2 ring-esmeralda' : ''}`}>
                 <button onClick={() => alternar(i.chave)} className="relative shrink-0" aria-label="selecionar">
                   {i.foto ? (
                     // eslint-disable-next-line @next/next/no-img-element

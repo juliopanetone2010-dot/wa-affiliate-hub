@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import Icone from './Icone'
 
 export const MENU = [
@@ -31,6 +32,13 @@ function ativo(p: string, href: string) {
 
 export default function Sidebar() {
   const p = usePathname()
+  // ponto verde/vermelho no menu: todos os números do servidor conectados?
+  const [numerosOk, setNumerosOk] = useState<boolean | null>(null)
+  useEffect(() => {
+    fetch('/api/painel/whatsapp').then((r) => r.json())
+      .then((d) => setNumerosOk(Array.isArray(d.sessoes) ? d.sessoes.every((s: { status: string }) => s.status === 'WORKING') : null))
+      .catch(() => setNumerosOk(null))
+  }, [p])
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-borda bg-white lg:flex">
@@ -55,6 +63,9 @@ export default function Sidebar() {
                       <Link href={i.href} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium ${a ? 'bg-esmeralda-fundo text-esmeralda-escuro' : 'text-apagado hover:bg-fundo hover:text-tinta'}`}>
                         <Icone nome={i.icone} className={`h-[18px] w-[18px] ${a ? 'text-esmeralda' : ''}`} />
                         {i.nome}
+                        {i.href === '/numeros' && numerosOk !== null && (
+                          <span title={numerosOk ? 'todos conectados' : 'número fora do ar'} className={`ml-auto h-2 w-2 rounded-full ${numerosOk ? 'bg-esmeralda' : 'bg-perigo'}`} />
+                        )}
                       </Link>
                     </li>
                   )

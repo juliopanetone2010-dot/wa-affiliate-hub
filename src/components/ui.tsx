@@ -118,11 +118,11 @@ export function Vazio({ texto }: { texto: string }) {
   return <div className="px-5 py-10 text-center text-sm text-apagado">{texto}</div>
 }
 
-export function Secao({ titulo, sub, acao, children, className = '' }: {
-  titulo: string; sub?: string; acao?: React.ReactNode; children: React.ReactNode; className?: string
+export function Secao({ titulo, sub, acao, children, className = '', id }: {
+  titulo: string; sub?: string; acao?: React.ReactNode; children: React.ReactNode; className?: string; id?: string
 }) {
   return (
-    <section className={`cartao ${className}`}>
+    <section id={id} className={`cartao ${className}`}>
       <div className="flex items-start justify-between gap-3 px-5 pt-5">
         <div>
           <h2 className="titulo-sec">{titulo}</h2>

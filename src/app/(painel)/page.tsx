@@ -5,14 +5,17 @@ import { Barras } from '@/components/graficos'
 import Icone from '@/components/Icone'
 import { brl, num, pct } from '@/lib/formato'
 
-function delta(hoje: number, ontem: number | undefined, maiorMelhor = true) {
-  if (!ontem) return undefined
-  const d = Math.round(((hoje - ontem) / ontem) * 100)
-  return { texto: `${d > 0 ? '+' : ''}${d}% vs ontem a esta hora`, bom: d === 0 ? null : (d > 0) === maiorMelhor }
-}
+const PERIODOS: [string, string][] = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['30d', '30 dias']]
+const COMPARA: Record<string, string> = { hoje: 'vs ontem a esta hora', ontem: 'vs anteontem', '7d': 'vs 7 dias antes', '30d': 'vs 30 dias antes' }
 
-export default async function VisaoGeral() {
-  const [r, s, rk, cx, ro] = await Promise.all([painelSeguro('resumo'), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8')])
+export default async function VisaoGeral({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const periodo = (await searchParams).periodo || 'hoje'
+  const delta = (agora: number, antes: number | undefined, maiorMelhor = true) => {
+    if (!antes) return undefined
+    const v = Math.round(((agora - antes) / antes) * 100)
+    return { texto: `${v > 0 ? '+' : ''}${v}% ${COMPARA[periodo] || ''}`, bom: v === 0 ? null : (v > 0) === maiorMelhor }
+  }
+  const [r, s, rk, cx, ro] = await Promise.all([painelSeguro(`resumo?periodo=${periodo}`), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8')])
   const d = r.dados
   // custo por entrada dos últimos 7 dias fechados (sem hoje, que ainda não fechou)
   const dias7 = (ro.dados?.serie || []).slice(0, -1)
@@ -38,11 +41,20 @@ export default async function VisaoGeral() {
   const pausas: Record<string, string> = { '.amazon-recusou': 'Amazon recusou a última conferência (pausa de 45 min).', '.ml-429': 'API do ML limitando o Casa.', '.ml-429-acai': 'API do ML limitando o Mercado.' }
   for (const [k, v] of Object.entries(s.dados?.pausas || {})) if (v && pausas[k]) alertas.push({ tom: 'atencao', titulo: 'Pausa:', texto: pausas[k] })
   if (!alertas.length) alertas.push({ tom: 'ok', titulo: 'Tudo certo.', texto: 'Números conectados e robôs postando.' })
+  const nAlertas = alertas.filter((a) => a.tom !== 'ok').length
+  const P = d?.periodo_nome || 'hoje'
 
   return (
     <>
       <Cabecalho ajuda="Resumo do dia. Cartões: membros somados dos grupos, ofertas postadas hoje (comparando com ontem até a mesma hora), entradas e saídas (pela contagem de membros) e evasão (saídas ÷ entradas). Alertas: o que precisa de você agora. Gráfico: ofertas por hora; buraco longo = robô parado ou fora do horário. Tabela: cada grupo nosso com membros, posts e evasão de 7 dias." titulo="Visão geral" sub={d ? `Atualizado ${d.agora} (Brasília) direto do VPS` : 'Grupos, posts e entradas'}>
-        <Link href="/inteligencia" className="botao-pri"><Icone nome="ia" />O que postar agora</Link>
+        <nav aria-label="Período" className="flex rounded-xl bg-[#e6e8f0] p-1">
+          {PERIODOS.map(([v, n]) => <Link key={v} href={v === 'hoje' ? '/' : `/?periodo=${v}`} className={`aba ${periodo === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
+        </nav>
+        <a href="#alertas" aria-label={`Alertas: ${nAlertas}`} className="relative grid h-11 w-11 place-items-center rounded-xl border border-borda bg-white">
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+          {nAlertas > 0 && <span className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-perigo px-1 text-[10px] font-bold text-white">{nAlertas}</span>}
+        </a>
+        <Link href="/inteligencia" className="botao-pri h-11"><Icone nome="ia" />O que postar agora</Link>
       </Cabecalho>
       <Aviso erro={r.erro} />
       {d && (
@@ -50,19 +62,19 @@ export default async function VisaoGeral() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <Stat rotulo="Membros nos grupos" valor={num(d.membros_total)} icone="pessoas"
               detalhe={<span>{d.grupos.length} grupos ativos</span>} />
-            <Stat rotulo="Ofertas postadas hoje" valor={num(d.posts_hoje)} icone="envio" tom="indigo"
+            <Stat rotulo={`Ofertas postadas ${P}`} valor={num(d.posts_hoje)} icone="envio" tom="indigo"
               serie={d.posts_por_dia.map((x: any) => x.posts)}
               delta={delta(d.posts_hoje, d.ontem_ate_agora?.posts)} detalhe={<span>{d.posts_ultima_hora} na última hora</span>} />
-            <Stat rotulo="Entradas hoje" valor={num(d.entradas_hoje)} icone="entrada"
+            <Stat rotulo={`Entradas ${P}`} valor={num(d.entradas_hoje)} icone="entrada"
               delta={delta(d.entradas_hoje, d.ontem_ate_agora?.entradas)} detalhe={<span>{d.entradas_anuncio_hoje} vieram de anúncio</span>} />
-            <Stat rotulo="Saídas hoje" valor={num(d.saidas_hoje)} icone="saida" tom="rosa"
+            <Stat rotulo={`Saídas ${P}`} valor={num(d.saidas_hoje)} icone="saida" tom="rosa"
               delta={delta(d.saidas_hoje, d.ontem_ate_agora?.saidas, false)}
               detalhe={<span>evasão {evasaoHoje == null ? '—' : `${evasaoHoje}%`} das entradas</span>} />
             <StatEscuro rotulo="Custo por entrada (7 dias)" valor={custoEntrada == null ? '—' : brl(custoEntrada)}
               detalhe={<span>{brl(gasto7)} em anúncio ÷ {ent7} entradas · meta abaixo de R$ 1,00</span>} />
           </div>
 
-          <Secao className="mt-6" titulo={`Alertas (${alertas.filter((a) => a.tom !== 'ok').length})`} sub="O que precisa de você agora">
+          <Secao className="mt-6 scroll-mt-6" id="alertas" titulo={`Alertas (${nAlertas})`} sub="O que precisa de você agora">
             <Alertas itens={alertas} />
           </Secao>
 
@@ -96,7 +108,7 @@ export default async function VisaoGeral() {
             <div className="-mx-5 overflow-x-auto">
               <table className="tabela">
                 <thead>
-                  <tr><th>Grupo</th><th>Funil</th><th className="text-right">Membros</th><th className="text-right">Posts hoje</th><th className="text-right">Entradas hoje</th><th className="text-right">Saídas hoje</th><th className="text-right">Entradas 7d</th><th className="text-right">Saídas 7d</th><th className="text-right">Evasão 7d</th></tr>
+                  <tr><th>Grupo</th><th>Funil</th><th className="text-right">Membros</th><th className="text-right">Posts {P}</th><th className="text-right">Entradas {P}</th><th className="text-right">Saídas {P}</th><th className="text-right">Entradas 7d</th><th className="text-right">Saídas 7d</th><th className="text-right">Evasão 7d</th></tr>
                 </thead>
                 <tbody>
                   {d.grupos.map((g: any) => {
