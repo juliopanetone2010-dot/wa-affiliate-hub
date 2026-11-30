@@ -1,6 +1,7 @@
 import { painelSeguro } from '@/lib/painel'
 import { Aviso, Cabecalho, Secao, Vazio } from '@/components/ui'
 import ListaOfertas, { type ItemOferta } from '@/components/ListaOfertas'
+import Intervalo from '@/components/Intervalo'
 import { brl } from '@/lib/formato'
 
 export default async function Fila() {
@@ -18,6 +19,7 @@ export default async function Fila() {
     <>
       <Cabecalho ajuda="O que o espelho pegou dos concorrentes e ainda está esperando a vez de sair (vale 1 hora). O preço mostrado é o visto no concorrente; antes de postar o espelho reconfere na loja. Os cartões de cima mostram o ritmo de cada robô. Use Postar agora, Pro início ou Excluir." titulo="Fila do espelho" sub="O que o espelho pegou dos concorrentes e está esperando a vez (espelho-postar*.json)" />
       <Aviso erro={f.erro} />
+      {c.dados && <div className="mb-6"><Intervalo config={c.dados} /></div>}
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         {Object.entries(cfg).map(([funil, x]: [string, any]) => (
           <div key={funil} className="cartao p-4 text-sm">

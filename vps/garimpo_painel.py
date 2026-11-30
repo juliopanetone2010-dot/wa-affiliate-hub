@@ -88,12 +88,65 @@ def buscar(termo, paginas=2):
     return out
 
 
-def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10):
+# categoria do painel de vendas do ML -> buscas (para o piloto "o que a gente mais vende")
+CATEGORIA_TERMOS = {
+    'Ar e Ventilação': ['ar condicionado split inverter', 'ventilador', 'climatizador'],
+    'Cozinha': ['jogo de panelas', 'panela de pressão', 'potes herméticos'],
+    'Ferramentas Elétricas': ['parafusadeira', 'furadeira', 'lavadora de alta pressão'],
+    'Pequenos Eletrodomésticos': ['air fryer', 'aspirador de pó', 'liquidificador', 'cafeteira'],
+    'Cuidado da Casa e Lavanderia': ['mop', 'organizador', 'varal'],
+    'Banheiros': ['chuveiro', 'kit banheiro'],
+    'Malas e Bolsas': ['mala de viagem', 'mochila'],
+    'Calçados': ['tênis masculino', 'tênis feminino'],
+    'Eletrodomésticos': ['geladeira frost free', 'lavadora de roupas', 'micro-ondas'],
+    'Televisores': ['smart tv'],
+    'Suplementos Alimentares': ['whey protein', 'creatina'],
+}
+GERAIS = '__gerais__'  # busca vazia = ofertas gerais de todos os nichos
+
+
+def termos_que_vendem(n=6):
+    """As buscas das categorias que mais deram comissão nos últimos 30 dias (painel do ML), na ordem."""
+    try:
+        c = json.load(open(f'{MEU}/comissoes.json', encoding='utf-8'))
+    except Exception:
+        c = {'linhas': []}
+    peso = {}
+    for l in c.get('linhas', []):
+        if l.get('fonte') == 'ml':
+            peso[l.get('categoria') or ''] = peso.get(l.get('categoria') or '', 0) + float(l.get('comissao') or 0)
+    termos = []
+    for cat, _ in sorted(peso.items(), key=lambda x: -x[1]):
+        for t in CATEGORIA_TERMOS.get(cat, []):
+            if t not in termos:
+                termos.append(t)
+    return (termos or ['ar condicionado split inverter', 'smart tv', 'air fryer'])[:n]
+
+
+def postados_recentes(minutos):
+    """url_produto -> data do post, para o que saiu nos grupos nos últimos `minutos`."""
+    corte = (datetime.now(BRT) - timedelta(minutes=minutos)).strftime('%Y-%m-%d %H:%M:%S')
+    out = {}
+    for arq in ('/root/waha/ofertas-postadas.jsonl', '/root/waha/ofertas-postadas-acai.jsonl'):
+        try:
+            for l in open(arq, encoding='utf-8').readlines()[-800:]:
+                try:
+                    x = json.loads(l)
+                except ValueError:
+                    continue
+                if (x.get('data_brt') or '') >= corte and x.get('url_produto'):
+                    out[x['url_produto']] = x['data_brt']
+        except OSError:
+            pass
+    return out
+
+
+def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10):
     """Produtos dos termos com desconto >= desconto_min, ordenados pelo desconto. Grava em garimpo.json."""
     achados, vistos, erros = [], set(), []
     for t in [t.strip() for t in termos if t and t.strip()][:12]:
         try:
-            lista = buscar(t)
+            lista = buscar('' if t == GERAIS else t, 3 if t == GERAIS else 2)
         except urllib.error.HTTPError as e:
             erros.append(f'{t}: o ML recusou (HTTP {e.code}); reconecte o ML em Conexões')
             break
@@ -103,27 +156,18 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10):
         bons = [x for x in lista if x['desconto'] >= float(desconto_min) and x['por'] >= float(preco_min or 0)
                 and x['chave'] not in vistos]
         bons.sort(key=lambda x: (x['desconto'], x['comissao_pct'] or 0), reverse=True)
+        t = 'ofertas gerais' if t == GERAIS else t
         for x in bons[:por_termo]:
             vistos.add(x['chave'])
             achados.append({**x, 'termo': t})
         time.sleep(1)
     achados.sort(key=lambda x: x['desconto'], reverse=True)
-    # marca o que já saiu nos grupos nas últimas 24 h (o robô não repete nesse prazo)
-    corte = (datetime.now(BRT) - timedelta(hours=24)).strftime('%Y-%m-%d %H:%M:%S')
-    postados = {}
-    for arq in ('/root/waha/ofertas-postadas.jsonl', '/root/waha/ofertas-postadas-acai.jsonl'):
-        try:
-            for l in open(arq, encoding='utf-8').readlines()[-600:]:
-                try:
-                    x = json.loads(l)
-                except ValueError:
-                    continue
-                if (x.get('data_brt') or '') >= corte and x.get('url_produto'):
-                    postados[x['url_produto']] = x['data_brt']
-        except OSError:
-            pass
+    # 30/11 Julio: "só garimpa o que a gente não postou nos últimos 10 min". O que saiu antes disso fica marcado.
+    recentes = postados_recentes(ignorar_min)
+    achados = [x for x in achados if x['url'] not in recentes]
+    hoje = postados_recentes(24 * 60)
     for x in achados:
-        x['postado_em'] = postados.get(x['url'])
+        x['postado_em'] = hoje.get(x['url'])
     res = {'quando': datetime.now(BRT).strftime('%Y-%m-%d %H:%M'), 'termos': termos, 'desconto_min': desconto_min,
            'itens': achados, 'erros': erros}
     with open(f'{MEU}/garimpo.json', 'w', encoding='utf-8') as f:

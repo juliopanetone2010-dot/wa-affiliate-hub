@@ -761,7 +761,7 @@ def config():
                        ('robo-config-perfume.json', 'perfume')):
         d = ler_json(f'{WAHA}/{arq}', {}) or {}
         out[funil] = {
-            'intervalo_min': round((d.get('INTERVALO_MIN') or 0) / 60, 1), 'espelho_intervalo_min': d.get('ESPELHO_INTERVALO_MIN'), 'inicio': d.get('INICIO'), 'fim': d.get('FIM'),
+            'intervalo_min': round((d.get('INTERVALO_MIN') or 0) / 60, 1), 'espelho_intervalo_min': d.get('ESPELHO_INTERVALO_MIN'), 'robo_preenche_min': d.get('ROBO_PREENCHE_MIN'), 'inicio': d.get('INICIO'), 'fim': d.get('FIM'),
             'desconto_min': d.get('DESCONTO_MIN'), 'preco_min': d.get('PRECO_MIN'),
             'nao_repetir_dias': d.get('NAO_REPETIR_DIAS'), 'min_membros_postar': d.get('MIN_MEMBROS_POSTAR'),
             'tag_amazon': d.get('TAG_AMAZON'), 'formato': d.get('FORMATO_ENVIO'),
@@ -795,7 +795,7 @@ def log(q):
 
 # ---------------------------------------------------------------- escrita (só em /root/painel-dash)
 ACOES_VALIDAS = {'postar_agora', 'enviar_fila', 'turbo', 'desacelerar', 'inicio_fila', 'clonar', 'mudar_grupo',
-                 'excluir', 'status_grupos', 'buscar_fotos'}
+                 'excluir', 'status_grupos', 'buscar_fotos', 'intervalo'}
 
 
 def post_acao(corpo):
@@ -807,7 +807,8 @@ def post_acao(corpo):
     grupos_ok = {g['id'] for g in grupos_nossos()}
     reg = {'id': f'{int(agora() * 1000)}', 'quando': ts_brt(agora()), 'acao': acao,
            'itens': itens, 'grupos': [g for g in corpo.get('grupos', [])[:20] if g in grupos_ok],
-           'nota': str(corpo.get('nota', ''))[:300], 'status': 'pendente'}
+           'nota': str(corpo.get('nota', ''))[:300], 'status': 'pendente',
+           'params': {k: v for k, v in (corpo.get('params') or {}).items() if k in ('funil', 'espelho_min', 'robo_min')}}
     os.makedirs(MEU, exist_ok=True)
     with open(f'{MEU}/acoes.jsonl', 'a', encoding='utf-8') as f:
         f.write(json.dumps(reg, ensure_ascii=False) + '\n')
@@ -1179,6 +1180,42 @@ ROTAS_GET = {
     '/log': log, '/favoritos': lambda q: favoritos(),
     '/acoes': lambda q: {'itens': acoes()[-200:][::-1], 'prioridade': prioridade(), 'ritmo': ritmo()},
 }
+def piloto_estado():
+    out = {}
+    for f, arq in (('casa', 'piloto.json'), ('mercado', 'piloto-acai.json')):
+        p = ler_json(f'{MEU}/{arq}', None)
+        if p:
+            p = dict(p)
+            p['ate'] = ts_brt(p.get('ate_ts', 0)) if p.get('ate_ts') else None
+            out[f] = p
+    import importlib
+    import garimpo_painel
+    importlib.reload(garimpo_painel)
+    return {'pilotos': out, 'termos_que_vendem': garimpo_painel.termos_que_vendem(8)}
+
+
+def post_piloto(corpo):
+    funil = corpo.get('funil') if corpo.get('funil') in ('casa', 'mercado') else 'casa'
+    arq = f"{MEU}/{'piloto.json' if funil == 'casa' else 'piloto-acai.json'}"
+    if not corpo.get('ativo'):
+        p = ler_json(arq, {}) or {}
+        p.update({'ativo': False, 'status': f'desligado às {datetime.now(BRT):%H:%M}'})
+        gravar_json(arq, p)
+        return 200, {'ok': True}
+    if not os.path.exists(f'{MEU}/sessoes/ml.json'):
+        return 400, {'erro': 'conecte o Mercado Livre em Conexões primeiro'}
+    horas = max(0.25, min(24.0, float(corpo.get('horas') or 2)))
+    p = {'ativo': True, 'funil': funil, 'modo': 'termos' if corpo.get('modo') == 'termos' else 'vende',
+         'termos': [str(t)[:60] for t in (corpo.get('termos') or [])][:12],
+         'a_cada_min': max(5, min(240, int(corpo.get('a_cada_min') or 15))),
+         'desconto_min': max(5, min(90, float(corpo.get('desconto_min') or 30))),
+         'sem_repetir_h': 6, 'ate_ts': agora() + horas * 3600, 'ultimo_ts': 0, 'postados': 0,
+         'status': f'ligado às {datetime.now(BRT):%H:%M}', 'ligado_em': ts_brt(agora())}
+    gravar_json(arq, p)
+    log_linha(f"painel: piloto automático ligado ({funil}, a cada {p['a_cada_min']} min por {horas:g} h, desconto >= {p['desconto_min']}%)")
+    return 200, {'ok': True, 'piloto': p}
+
+
 def post_garimpar(corpo):
     import importlib
     import garimpo_painel
@@ -1195,10 +1232,12 @@ def post_garimpar(corpo):
 
 
 ROTAS_GET.update({'/anuncios-meta': anuncios_meta, '/roi-dia': roi_dia})
+ROTAS_GET.update({'/piloto': lambda q: piloto_estado()})
 ROTAS_GET.update({'/garimpo': lambda q: ler_json(f'{MEU}/garimpo.json', {'itens': []})})
 ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: whatsapp(), '/whatsapp-qr': whatsapp_qr})
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
-              '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar}
+              '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar,
+              '/piloto': post_piloto}
 
 
 class H(BaseHTTPRequestHandler):

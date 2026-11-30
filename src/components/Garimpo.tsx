@@ -1,11 +1,91 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import ListaOfertas, { type ItemOferta } from './ListaOfertas'
 
 type Grupo = { id: string; nome: string }
 
-const SUGERIDOS = ['ar condicionado split inverter', 'smart tv', 'geladeira frost free', 'air fryer', 'lavadora de roupas', 'micro-ondas',
-  'ventilador', 'robô aspirador', 'cafeteira', 'panela elétrica de arroz', 'fogão', 'climatizador', 'freezer', 'aspirador vertical']
+const GERAIS = '__gerais__'
+const BLOCOS: [string, string[]][] = [
+  ['Todos os nichos', [GERAIS]],
+  ['Casa e eletro', ['ar condicionado split inverter', 'smart tv', 'geladeira frost free', 'air fryer', 'lavadora de roupas', 'micro-ondas',
+    'ventilador', 'climatizador', 'robô aspirador', 'aspirador vertical', 'cafeteira', 'jogo de panelas', 'panela elétrica de arroz', 'fogão', 'freezer']],
+  ['Ferramentas', ['parafusadeira', 'furadeira', 'lavadora de alta pressão']],
+  ['Roupas e calçados', ['camiseta masculina', 'tênis masculino', 'tênis feminino', 'calça jeans', 'moletom', 'kit cueca', 'kit meias']],
+  ['Suplementos e saúde', ['whey protein', 'creatina', 'multivitamínico']],
+  ['Mercado', ['café', 'cerveja', 'chocolate', 'fralda', 'sabão para roupas']],
+]
+const nomeTermo = (t: string) => (t === GERAIS ? 'ofertas gerais (todos os nichos)' : t)
+const post = (rota: string, corpo: unknown) =>
+  fetch(`/api/painel/${rota}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
+
+function Piloto({ termos, funilPadrao }: { termos: string[]; funilPadrao: string }) {
+  const [estado, setEstado] = useState<any>(null)
+  const [modo, setModo] = useState<'vende' | 'termos'>('vende')
+  const [aCada, setACada] = useState(15)
+  const [horas, setHoras] = useState(2)
+  const [desc, setDesc] = useState(35)
+  const [funil, setFunil] = useState(funilPadrao)
+  const [msg, setMsg] = useState('')
+  const carregar = () => fetch('/api/painel/piloto').then((r) => r.json()).then(setEstado).catch(() => null)
+  useEffect(() => { carregar(); const id = setInterval(carregar, 30000); return () => clearInterval(id) }, [])
+  const atual = estado?.pilotos?.[funil]
+
+  async function ligar(ativo: boolean) {
+    setMsg('')
+    const r = await post('piloto', { ativo, funil, modo, termos, a_cada_min: aCada, horas, desconto_min: desc })
+    const j = await r.json().catch(() => ({}))
+    setMsg(r.ok ? (ativo ? 'Piloto ligado: o primeiro post sai em até 1 minuto.' : 'Piloto desligado.') : j.erro || 'falhou')
+    carregar()
+  }
+
+  return (
+    <section className="cartao p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="titulo-sec">Piloto automático</h2>
+          <p className="mt-0.5 text-xs text-apagado">Garimpa e posta sozinho nas próximas horas, sem repetir o que saiu nas últimas 6 h.</p>
+        </div>
+        {atual?.ativo
+          ? <span className="pilula bg-esmeralda-fundo text-esmeralda-escuro">ligado até {String(atual.ate).slice(11, 16)} · {atual.postados || 0} posts</span>
+          : <span className="pilula bg-slate-100 text-slate-600">desligado</span>}
+      </div>
+      {atual?.status && <p className="mt-2 text-xs text-apagado">Último: {atual.status}</p>}
+      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="xl:col-span-2">
+          <div className="rotulo mb-1">O que postar</div>
+          <label className="flex items-start gap-2 text-sm"><input type="radio" checked={modo === 'vende'} onChange={() => setModo('vende')} className="mt-1 accent-emerald-600" />
+            <span>O que a gente mais vende<span className="block text-xs text-apagado">{(estado?.termos_que_vendem || []).slice(0, 6).join(', ') || 'pelas comissões do ML'}</span></span></label>
+          <label className="mt-2 flex items-start gap-2 text-sm"><input type="radio" checked={modo === 'termos'} onChange={() => setModo('termos')} className="mt-1 accent-emerald-600" />
+            <span>Os produtos marcados acima<span className="block text-xs text-apagado">{termos.map(nomeTermo).join(', ') || 'nenhum marcado'}</span></span></label>
+        </div>
+        <div>
+          <label className="rotulo" htmlFor="pa">Postar a cada</label>
+          <select id="pa" value={aCada} onChange={(e) => setACada(Number(e.target.value))} className="campo mt-1 w-full">
+            {[5, 10, 15, 20, 30, 45, 60, 120].map((v) => <option key={v} value={v}>{v} min</option>)}
+          </select>
+          <label className="rotulo mt-3 block" htmlFor="ph">Durante</label>
+          <select id="ph" value={horas} onChange={(e) => setHoras(Number(e.target.value))} className="campo mt-1 w-full">
+            {[0.5, 1, 2, 3, 4, 6, 8, 12, 24].map((v) => <option key={v} value={v}>{v < 1 ? '30 min' : `${v} h`}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="pd" className="rotulo">Desconto mínimo: <b className="text-tinta">{desc}%</b></label>
+          <input id="pd" type="range" min={10} max={70} step={5} value={desc} onChange={(e) => setDesc(Number(e.target.value))} className="mt-2 w-full accent-emerald-600" />
+          <label className="rotulo mt-3 block" htmlFor="pf">Grupo</label>
+          <select id="pf" value={funil} onChange={(e) => setFunil(e.target.value)} className="campo mt-1 w-full">
+            <option value="casa">Casa (#20 e #29)</option>
+            <option value="mercado">Mercado (#1)</option>
+          </select>
+        </div>
+        <div className="flex flex-col justify-end gap-2">
+          <button className="botao-pri h-11" disabled={modo === 'termos' && !termos.length} onClick={() => ligar(true)}>{atual?.ativo ? 'Religar com estes ajustes' : 'Ligar piloto'}</button>
+          {atual?.ativo && <button className="botao-sec h-11" onClick={() => ligar(false)}>Desligar</button>}
+        </div>
+      </div>
+      {msg && <p className="mt-3 text-xs font-medium text-esmeralda-escuro">{msg}</p>}
+    </section>
+  )
+}
 
 export default function Garimpo({ grupos, ultimo }: { grupos: Grupo[]; ultimo: any }) {
   const [termos, setTermos] = useState<string[]>(['ar condicionado split inverter', 'smart tv', 'geladeira frost free'])
@@ -18,21 +98,18 @@ export default function Garimpo({ grupos, ultimo }: { grupos: Grupo[]; ultimo: a
   const [msg, setMsg] = useState('')
 
   const alternar = (t: string) => setTermos((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]))
+  const extras = termos.filter((t) => !BLOCOS.some(([, l]) => l.includes(t)))
 
   async function garimpar() {
     setOcupado(true); setMsg('')
-    const r = await fetch('/api/painel/garimpar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ termos, desconto_min: desconto }) })
+    const r = await post('garimpar', { termos, desconto_min: desconto })
     const j = await r.json().catch(() => ({}))
     setOcupado(false)
     if (!r.ok) { setMsg(j.erro || `erro ${r.status}`); return }
     setRes(j)
-    const novos = (j.itens || []).filter((x: any) => !x.postado_em)
-    if (postar && !novos.length && j.itens?.length) setMsg('As ofertas achadas já saíram nos grupos nas últimas 24 h; nada novo para postar.')
-    if (postar && novos.length) {
-      const m = novos[0]
-      const p = await fetch('/api/painel/acao', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acao: 'postar_agora', itens: [{ chave: m.chave, mlb: m.mlb, nome: m.nome, url: m.url, por: m.por, de: m.de, foto: m.foto, funil, origem: 'garimpo', loja: 'Mercado Livre' }] }) })
+    if (postar && j.itens?.length) {
+      const m = j.itens[0]
+      const p = await post('acao', { acao: 'postar_agora', itens: [{ chave: m.chave, mlb: m.mlb, nome: m.nome, url: m.url, por: m.por, de: m.de, foto: m.foto, funil, origem: 'garimpo', loja: 'Mercado Livre' }] })
       setMsg(p.ok ? `Pedido para postar "${m.nome.slice(0, 50)}" enviado. Sai em até 1 minuto (veja em Ações).` : 'Não consegui pedir o post.')
     }
   }
@@ -40,24 +117,29 @@ export default function Garimpo({ grupos, ultimo }: { grupos: Grupo[]; ultimo: a
   const itens: ItemOferta[] = (res?.itens || []).map((x: any) => ({
     chave: x.chave, mlb: x.mlb, nome: x.nome, foto: x.foto, loja: 'Mercado Livre', por: x.por, de: x.de, desconto: x.desconto,
     url: x.url, funil, origem: `garimpo: ${x.termo}`,
-    extra: [x.postado_em ? `⚠ já postado às ${x.postado_em.slice(11, 16)} (não repete em 24 h)` : '', x.preco_pix ? `no Pix R$ ${x.preco_pix.toLocaleString('pt-BR')}` : '', x.comissao_pct ? `comissão ${x.comissao_pct}%` : '', x.vendidos ? `+${x.vendidos} vendidos` : ''].filter(Boolean).join(' · '),
+    extra: [x.postado_em ? `já saiu hoje às ${x.postado_em.slice(11, 16)}` : '', x.preco_pix ? `no Pix R$ ${x.preco_pix.toLocaleString('pt-BR')}` : '', x.comissao_pct ? `comissão ${x.comissao_pct}%` : '', x.vendidos ? `+${x.vendidos} vendidos` : ''].filter(Boolean).join(' · '),
   }))
+
+  const Chip = ({ t }: { t: string }) => (
+    <button type="button" onClick={() => alternar(t)} aria-pressed={termos.includes(t)}
+      className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition ${termos.includes(t) ? 'border-esmeralda bg-esmeralda-fundo text-esmeralda-escuro' : 'border-borda bg-white text-apagado hover:text-tinta'}`}>
+      {nomeTermo(t)}
+    </button>
+  )
 
   return (
     <div className="space-y-6">
       <section className="cartao p-5">
         <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-          <div>
-            <div className="rotulo mb-2">O que garimpar</div>
-            <div className="flex flex-wrap gap-2">
-              {[...new Set([...SUGERIDOS, ...termos])].map((t) => (
-                <button key={t} type="button" onClick={() => alternar(t)} aria-pressed={termos.includes(t)}
-                  className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition ${termos.includes(t) ? 'border-esmeralda bg-esmeralda-fundo text-esmeralda-escuro' : 'border-borda bg-white text-apagado hover:text-tinta'}`}>
-                  {t}
-                </button>
-              ))}
-            </div>
-            <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (novo.trim()) { alternar(novo.trim().toLowerCase()); setNovo('') } }}>
+          <div className="space-y-3">
+            {BLOCOS.map(([titulo, lista]) => (
+              <div key={titulo}>
+                <div className="rotulo mb-1.5">{titulo}</div>
+                <div className="flex flex-wrap gap-2">{lista.map((t) => <Chip key={t} t={t} />)}</div>
+              </div>
+            ))}
+            {extras.length > 0 && <div className="flex flex-wrap gap-2">{extras.map((t) => <Chip key={t} t={t} />)}</div>}
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (novo.trim()) { alternar(novo.trim().toLowerCase()); setNovo('') } }}>
               <input value={novo} onChange={(e) => setNovo(e.target.value)} placeholder="outro produto (ex.: lava e seca 11kg)" className="campo flex-1" aria-label="Outro produto" />
               <button className="botao-sec">Adicionar</button>
             </form>
@@ -81,10 +163,13 @@ export default function Garimpo({ grupos, ultimo }: { grupos: Grupo[]; ultimo: a
             <button onClick={garimpar} disabled={!termos.length || ocupado} className="botao-pri h-11 w-full">
               {ocupado ? 'Garimpando no Mercado Livre…' : `Garimpar agora (${termos.length})`}
             </button>
+            <p className="text-[11px] leading-relaxed text-apagado">Fica de fora o que saiu nos grupos nos últimos 10 minutos.</p>
             {msg && <p className="text-xs font-medium text-esmeralda-escuro">{msg}</p>}
           </div>
         </div>
       </section>
+
+      <Piloto termos={termos} funilPadrao={funil} />
 
       {res && (
         <div>

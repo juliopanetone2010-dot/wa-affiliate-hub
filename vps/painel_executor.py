@@ -126,11 +126,11 @@ def achar_na_fila(itens, i):
     return None
 
 
-def ja_postado(url):
-    """Hora em que o mesmo produto saiu nos grupos nas últimas 24 h (o espelho não repete nesse prazo), ou None."""
+def ja_postado(url, minutos=24 * 60):
+    """Hora em que o mesmo produto saiu nos grupos nos últimos `minutos` (o espelho não repete em 24 h), ou None."""
     if not url:
         return None
-    corte = (agora() - timedelta(hours=24)).strftime('%Y-%m-%d %H:%M:%S')
+    corte = (agora() - timedelta(minutes=minutos)).strftime('%Y-%m-%d %H:%M:%S')
     for x in reversed(r.postadas()[-400:]):
         if x.get('url_produto') == url and (x.get('data_brt') or '') >= corte:
             return x['data_brt']
@@ -220,6 +220,103 @@ def colocar_garimpo(i):
                                                         'foto': i.get('foto') or ''}})
             r.gravar_json(eg.PEND, {'itens': todos}, modo=0o600)
     return True, i['url']
+
+
+def postar_garimpo(i, janela_min=10):
+    """30/11 Julio: oferta do garimpo na hora sai direto (preço do ML de segundos atrás), sem a trava de 24 h do espelho;
+    só não repete o mesmo produto que saiu nos últimos `janela_min` minutos. O link vira meli.la no publicar()."""
+    if not i.get('url') or not i.get('por'):
+        return False, 'oferta do garimpo incompleta'
+    quando = ja_postado(i['url'], janela_min)
+    if quando:
+        return False, f'já saiu às {quando[11:16]} (menos de {janela_min} min)'
+    c = r.config()
+    if not r.na_janela(c, agora()):
+        return False, 'fora do horário de postar do robô'
+    if r.status_sessao() != 'WORKING':
+        return False, 'sessão do WhatsApp fora do ar'
+    por, de = float(i['por']), float(i.get('de') or 0)
+    af = c.get('ML_AFILIADO_PARAMS') or 'matt_word=juliopanetone2010&matt_tool=29326156'
+    link = f"{i['url']}?{af}"
+    texto = eg.texto_post('Mercado Livre', i.get('nome', ''), por, de, '', link, False)
+    reg = {'loja': 'Mercado Livre', 'fonte': 'garimpo-painel', 'termo': r.termo_do_nome(c, i.get('nome', '')) or 'achadinho',
+           'url_produto': i['url'], 'link': link, 'nome': i.get('nome', ''), 'de': de or por, 'por': por, 'pix': False,
+           'desconto_pct': round(100 * (de - por) / de, 1) if de > por else 0, 'cupom': None, 'pid': i.get('mlb'),
+           'preco_visto_brt': agora().strftime('%Y-%m-%d %H:%M'), 'reconferido_api': False,
+           'regra': '30/11 Julio: garimpo na hora pela dash (preço da Central de Afiliados do ML na hora do post)'}
+    ok = r.publicar(c, reg, texto, i.get('foto') or '', i.get('mlb') or i.get('chave') or 'garimpo')
+    return (True, 'postado nos grupos') if ok else (False, 'o robô não conseguiu postar (sem foto, link curto recusado ou WhatsApp)')
+
+
+def ajustar_intervalo(params):
+    """Intervalo escolhido na dash: espelho (ESPELHO_INTERVALO_MIN) e garimpo do robô (ROBO_PREENCHE_MIN), por funil."""
+    arq = {'casa': 'robo-config.json', 'mercado': 'robo-config-acai.json', 'acai': 'robo-config-acai.json'}.get(params.get('funil'))
+    if not arq:
+        return False, 'funil inválido'
+    caminho = f'{WAHA}/{arq}'
+    c = ler(caminho, None)
+    if not c:
+        return False, 'config não encontrada'
+    feito = []
+    rit = ler(RITMO, {})
+    # espelho: mínimo entre posts; robô: entra garimpando quando o grupo fica esse tempo sem post (ROBO_PREENCHE_MIN)
+    for chave, campo, lo, hi in (('espelho_min', 'ESPELHO_INTERVALO_MIN', 1, 120), ('robo_min', 'ROBO_PREENCHE_MIN', 2, 240)):
+        if params.get(chave) in (None, ''):
+            continue
+        v = max(lo, min(hi, int(float(params[chave]))))
+        antes = c.get(campo)
+        c[campo] = v
+        feito.append(f'{campo} {antes}→{v}')
+        if campo == 'ESPELHO_INTERVALO_MIN':
+            rit[arq] = {'base': v, 'modo': 'normal'}
+    c['_30_11_PAINEL_INTERVALO'] = f"30/11 Julio pela dash ({agora():%d/%m %H:%M}): {'; '.join(feito)}"
+    tmp = caminho + '.painel.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(c, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, caminho)
+    gravar(RITMO, rit)
+    return True, f"{params.get('funil')}: " + '; '.join(feito)
+
+
+PILOTO = f'{MEU}/piloto{SUF}.json'
+
+
+def rodar_piloto():
+    """Piloto automático (30/11 Julio: "postar nos próximos minutos ou horas o que a gente costuma vender"): a cada
+    `a_cada_min`, até `ate_ts`, garimpa (as categorias que mais vendem, ou os produtos escolhidos) e posta a melhor
+    oferta que não saiu nas últimas `sem_repetir_h` horas."""
+    p = ler(PILOTO, None)
+    if not p or not p.get('ativo'):
+        return
+    if time.time() > p.get('ate_ts', 0):
+        p['ativo'] = False
+        p['status'] = f'terminou às {agora():%H:%M}'
+        gravar(PILOTO, p)
+        return
+    if time.time() - p.get('ultimo_ts', 0) < float(p.get('a_cada_min', 15)) * 60 - 20:
+        return
+    p['ultimo_ts'] = time.time()
+    gravar(PILOTO, p)
+    sys.path.insert(0, MEU)
+    import garimpo_painel as gp
+    termos = gp.termos_que_vendem(6) if p.get('modo') == 'vende' else (p.get('termos') or [])
+    try:
+        res = gp.garimpar(termos, float(p.get('desconto_min', 30)), 0, 6, ignorar_min=10)
+    except Exception as e:  # noqa: BLE001
+        p['status'] = f'{agora():%H:%M} garimpo falhou: {str(e)[:80]}'
+        gravar(PILOTO, p)
+        return
+    rec = gp.postados_recentes(int(float(p.get('sem_repetir_h', 6)) * 60))
+    candidatos = [x for x in res['itens'] if x['url'] not in rec]
+    if not candidatos:
+        p['status'] = f'{agora():%H:%M} nada novo com {p.get("desconto_min")}% ou mais'
+        gravar(PILOTO, p)
+        return
+    x = candidatos[0]
+    ok, det = postar_garimpo({**x, 'funil': p.get('funil', 'casa')}, 10)
+    p['status'] = f'{agora():%H:%M} {"postou" if ok else "não postou"}: {x["nome"][:50]} ({x["desconto"]:.0f}%){"" if ok else " · " + det}'
+    p['postados'] = int(p.get('postados', 0)) + (1 if ok else 0)
+    gravar(PILOTO, p)
 
 
 def excluir_da_fila(i):
@@ -372,7 +469,9 @@ def rodar_prioridade(estado):
     if time.time() - item.get('ts', 0) > VALIDADE_PEDIDO_H * 3600:
         marcar(estado, item['aid'], 'vencido', f'{item.get("nome", "")[:60]}: passou de {VALIDADE_PEDIDO_H} h na espera')
         return
-    if item['tipo'] == 'fila':
+    if item['tipo'] == 'garimpo':
+        ok, det = postar_garimpo(item)
+    elif item['tipo'] == 'fila':
         ok, det = postar_da_fila(item)
     else:
         ok, det = repostar(item)
@@ -403,10 +502,13 @@ def processar():
                 marcar(estado, aid, 'vencido', 'pedido com mais de 6 h')
             continue
         # ações sem item: só o processo do casa
-        if acao in ('turbo', 'desacelerar', 'status_grupos'):
+        if acao in ('turbo', 'desacelerar', 'status_grupos', 'intervalo'):
             if FUNIL != 'casa':
                 continue
-            ok, det = ajustar_ritmo(acao) if acao != 'status_grupos' else status_grupos()
+            if acao == 'intervalo':
+                ok, det = ajustar_intervalo(p.get('params') or {})
+            else:
+                ok, det = ajustar_ritmo(acao) if acao != 'status_grupos' else status_grupos()
             marcar(estado, aid, 'feito' if ok else 'recusado', det)
             gravar(ESTADO, estado)
             continue
@@ -430,8 +532,7 @@ def processar():
                     else:
                         ok, det = repostar(i, destinos=p.get('grupos') or [])
                 elif acao == 'postar_agora' and origem == 'garimpo':
-                    ok, url = colocar_garimpo(i)
-                    ok, det = postar_da_fila({**i, 'url': url}) if ok else (False, url)
+                    ok, det = postar_garimpo(i)
                 elif acao == 'postar_agora':
                     if origem == 'fila':
                         ok, det = postar_da_fila(i)
@@ -441,8 +542,10 @@ def processar():
                     else:
                         ok, det = repostar(i)
                 elif acao in ('enviar_fila', 'inicio_fila'):
-                    if origem in ('sugestao', 'garimpo'):
-                        ok, url = colocar_garimpo(i) if origem == 'garimpo' else colocar_na_fila(i)
+                    if origem == 'garimpo':
+                        ok, url = True, i.get('url')
+                    elif origem == 'sugestao':
+                        ok, url = colocar_na_fila(i)
                         if ok:
                             i = {**i, 'url': url}
                             origem = 'fila'
@@ -450,7 +553,7 @@ def processar():
                     else:
                         ok = True
                     if ok:
-                        tipo = 'fila' if origem == 'fila' else 'repost'
+                        tipo = 'garimpo' if i.get('origem') == 'garimpo' else ('fila' if origem == 'fila' else 'repost')
                         novo = {**i, 'tipo': tipo, 'aid': aid, 'ts': time.time()}
                         prio['itens'] = [y for y in prio['itens'] if y.get('chave') != i.get('chave')]
                         prio['itens'] = [novo] + prio['itens'] if acao == 'inicio_fila' else prio['itens'] + [novo]
@@ -474,6 +577,10 @@ def processar():
         gravar(ESTADO, estado)
     rodar_prioridade(estado)
     gravar(ESTADO, estado)
+    try:
+        rodar_piloto()
+    except Exception as e:  # noqa: BLE001
+        r.log(f'painel: piloto falhou: {type(e).__name__}: {str(e)[:120]}')
 
 
 if __name__ == '__main__':
