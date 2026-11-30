@@ -688,10 +688,12 @@ def _responder_e_postar(cfg, x, pedidos):
     if not top:
         x['status'], x['resultado'] = 'sem votos', 'ninguém votou na enquete'
         return
-    res = gp.garimpar(top, desconto_min=cfg['desconto_min'], por_termo=3, ignorar_min=60)
+    # 30/11 Julio: "se votarem no ar pode postar repetido, não tem problema quando é o pessoal votando": vale o melhor
+    # desconto mesmo que já tenha saído hoje (só não repete o que saiu nos últimos 10 min)
+    res = gp.garimpar(top, desconto_min=cfg['desconto_min'], por_termo=3, ignorar_min=10)
     escolhidos, vistos = [], set()
     for t in top:
-        it = next((i for i in res.get('itens', []) if i.get('termo') == t and i['chave'] not in vistos and not i.get('postado_em')), None)
+        it = next((i for i in res.get('itens', []) if i.get('termo') == t and i['chave'] not in vistos), None)
         if it:
             vistos.add(it['chave'])
             escolhidos.append(it)
