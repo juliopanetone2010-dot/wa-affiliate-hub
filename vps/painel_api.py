@@ -726,6 +726,7 @@ def roi(q):
         v['comissao_ml'] = round(v['comissao_ml'], 2)
         v['comissao_amazon'] = round(v['comissao_amazon'], 2)
         v['gasto'] = round(meta.get(d, 0.0), 2) if meta is not None else v['gasto_manual']
+        v['cliques_ml'] = int(((ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('dias', {}).get(d) or {}).get('cliques') or 0)
     return {'serie': list(serie.values()), 'importado': c.get('importado', {}),
             'fonte_gasto': 'meta' if meta is not None else 'manual', 'erro_meta': erro_meta}
 
@@ -801,7 +802,7 @@ def post_acao(corpo):
     acao = corpo.get('acao')
     if acao not in ACOES_VALIDAS:
         return 400, {'erro': 'ação desconhecida'}
-    campos = ('chave', 'nome', 'link', 'url', 'por', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom')
+    campos = ('chave', 'nome', 'link', 'url', 'por', 'de', 'foto', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom')
     itens = [{k: i.get(k) for k in campos if i.get(k) not in (None, '')} for i in corpo.get('itens', [])[:50] if isinstance(i, dict)]
     grupos_ok = {g['id'] for g in grupos_nossos()}
     reg = {'id': f'{int(agora() * 1000)}', 'quando': ts_brt(agora()), 'acao': acao,
@@ -1028,6 +1029,147 @@ def post_conexao(corpo):
         return 200, {'ok': True}
     return 400, {'erro': 'tipo desconhecido'}
 
+# ---------------------------------------------------------------- anúncios com o Meta (gasto, miniatura, posicionamento, idade)
+def _janela_dias(q):
+    """dia=AAAA-MM-DD (um dia) ou periodo=hoje|ontem|7d|30d -> (since, until, inicio_ts, fim_ts)."""
+    hoje = datetime.now(BRT).date()
+    if q.get('dia') and re.fullmatch(r'\d{4}-\d{2}-\d{2}', q['dia']):
+        d = datetime.strptime(q['dia'], '%Y-%m-%d').date()
+        a, b = d, d
+    else:
+        p = q.get('periodo', '7d')
+        a, b = {'hoje': (hoje, hoje), 'ontem': (hoje - timedelta(1), hoje - timedelta(1)),
+                '30d': (hoje - timedelta(29), hoje)}.get(p, (hoje - timedelta(6), hoje))
+    ini = datetime(a.year, a.month, a.day, tzinfo=BRT).timestamp()
+    fim = datetime(b.year, b.month, b.day, tzinfo=BRT).timestamp() + 86400
+    return str(a), str(b), ini, fim
+
+
+def _meta(caminho, **q):
+    cfg = meta_cfg()
+    q['access_token'] = cfg['token']
+    out, url = [], f'https://graph.facebook.com/v23.0/{caminho}?' + urllib.parse.urlencode(q)
+    while url and len(out) < 1000:
+        d = json.load(urllib.request.urlopen(url, timeout=30))
+        out += d.get('data', [])
+        url = (d.get('paging') or {}).get('next')
+    return out
+
+
+def _acao(x, tipos):
+    return sum(float(a.get('value') or 0) for a in (x.get('actions') or []) if a.get('action_type') in tipos)
+
+
+def anuncios_meta(q):
+    cfg = meta_cfg()
+    if not cfg:
+        return {'erro': 'Meta não conectado (Conexões)'}
+    a, b, ini, fim = _janela_dias(q)
+    tr = json.dumps({'since': a, 'until': b})
+    conta = cfg['conta']
+    ads = _meta(f'{conta}/insights', level='ad', time_range=tr, limit=200,
+                fields='ad_id,ad_name,adset_id,adset_name,campaign_name,spend,clicks,impressions,cpc,ctr,actions')
+    thumbs = {}
+    ids = [x['ad_id'] for x in ads]
+    # miniatura do criativo (o parâmetro ids= foi descontinuado: filtra os anúncios da conta pelos ids)
+    for i in range(0, len(ids), 50):
+        try:
+            for v in _meta(f'{conta}/ads', fields='id,creative{thumbnail_url,image_url}', limit=50,
+                           filtering=json.dumps([{'field': 'ad.id', 'operator': 'IN', 'value': ids[i:i + 50]}])):
+                cr = v.get('creative') or {}
+                thumbs[v['id']] = cr.get('image_url') or cr.get('thumbnail_url') or ''
+        except Exception:
+            pass
+    ret = (ler_json(f'{WAHA}/retencao-anuncios.json', {}) or {}).get('anuncios', {})
+    ent = [e for e in ENTRADAS.ler() if ini <= e['ts'] < fim]
+    por_conj = collections.defaultdict(list)
+    for x in ads:
+        por_conj[x['adset_id']].append(x)
+
+    def casa(e, x):
+        c, n = e['anuncio'], x['ad_name']
+        return c == n or c == x['ad_id'] or (c.split('-')[0] and c.split('-')[0] == n.split('-')[0])
+
+    lista = []
+    for x in ads:
+        conj = por_conj[x['adset_id']]
+        mine = [e for e in ent if e['adset'] == x['adset_id'] and (len(conj) == 1 or casa(e, x))]
+        if not mine:
+            mine = [e for e in ent if e['anuncio'] and e['anuncio'] in (x['ad_name'], x['ad_id'])]
+        r = ret.get(x['ad_name']) or next((v for k, v in ret.items() if k.split('-')[0] == x['ad_name'].split('-')[0]
+                                           and x['adset_id'] in (v.get('utm_term') or {})), {})
+        spend = float(x.get('spend') or 0)
+        r1 = r.get('retencao_1d_pct') if (r.get('avaliadas_1d') or 0) >= 10 else None
+        lista.append({'id': x['ad_id'], 'nome': x['ad_name'], 'conjunto': x.get('adset_name', ''),
+                      'campanha': x.get('campaign_name', ''), 'thumb': thumbs.get(x['ad_id'], ''),
+                      'gasto': round(spend, 2), 'cliques': int(x.get('clicks') or 0),
+                      'impressoes': int(x.get('impressions') or 0), 'ctr': round(float(x.get('ctr') or 0), 2),
+                      'cpc': round(float(x.get('cpc') or 0), 2),
+                      'entradas': len(mine), 'custo_entrada': round(spend / len(mine), 2) if mine else None,
+                      'ficou_1d': r1, 'evasao_1d': round(100 - r1, 1) if r1 is not None else None})
+    lista.sort(key=lambda x: x['gasto'], reverse=True)
+
+    def quebra(campos):
+        linhas = _meta(f'{conta}/insights', time_range=tr, breakdowns=campos, fields='spend,clicks,impressions,cpc,ctr')
+        out = []
+        for x in linhas:
+            out.append({'chave': ' · '.join(str(x.get(c, '')) for c in campos.split(',')),
+                        'gasto': round(float(x.get('spend') or 0), 2), 'cliques': int(x.get('clicks') or 0),
+                        'impressoes': int(x.get('impressions') or 0), 'cpc': round(float(x.get('cpc') or 0), 2),
+                        'ctr': round(float(x.get('ctr') or 0), 2)})
+        return sorted(out, key=lambda x: x['gasto'], reverse=True)
+
+    camp = collections.defaultdict(lambda: {'entradas': 0, 'ficou_soma': 0.0, 'n': 0, 'gasto': 0.0})
+    for x in lista:
+        k = x['campanha']
+        camp[k]['entradas'] += x['entradas']
+        camp[k]['gasto'] += x['gasto']
+        if x['ficou_1d'] is not None and x['entradas']:
+            camp[k]['ficou_soma'] += x['ficou_1d'] * x['entradas']
+            camp[k]['n'] += x['entradas']
+    campanhas = [{'campanha': k, 'faixa': (re.search(r'(\d{2}-\d{2})', k) or [None, ''])[1], 'gasto': round(v['gasto'], 2),
+                  'entradas': v['entradas'], 'custo_entrada': round(v['gasto'] / v['entradas'], 2) if v['entradas'] else None,
+                  'evasao_1d': round(100 - v['ficou_soma'] / v['n'], 1) if v['n'] else None}
+                 for k, v in camp.items() if v['gasto'] or v['entradas']]
+    campanhas.sort(key=lambda x: x['gasto'], reverse=True)
+    return {'de': a, 'ate': b, 'anuncios': lista, 'posicionamentos': quebra('publisher_platform,platform_position'),
+            'idades': quebra('age'), 'campanhas': campanhas,
+            'total': {'gasto': round(sum(x['gasto'] for x in lista), 2), 'entradas': len(ent),
+                      'cliques': sum(x['cliques'] for x in lista)}}
+
+
+def roi_dia(q):
+    """Detalhe de um dia ou período: vendas do ML (produto, comissão, direta/indireta), gasto, entradas, cliques."""
+    a, b, ini, fim = _janela_dias(q)
+    c = comissoes()
+    vendas = [l for l in c.get('linhas', []) if a <= (l.get('data') or '') <= b]
+    vendas.sort(key=lambda l: l.get('comissao') or 0, reverse=True)
+    diario = (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('dias', {})
+    dias = [d for d in diario if a <= d <= b]
+    gasto = None
+    try:
+        g = meta_gasto(max(31, (datetime.now(BRT).date() - datetime.strptime(a, '%Y-%m-%d').date()).days + 1))
+        if g is not None:
+            gasto = round(sum(v for d, v in g.items() if a <= d <= b), 2)
+    except Exception:
+        pass
+    if gasto is None:
+        gasto = round(sum(float(v or 0) for d, v in gastos_manuais()['dias'].items() if a <= d <= b), 2)
+    com = round(sum(l.get('comissao') or 0 for l in vendas), 2)
+    ent = sum(1 for e in ENTRADAS.ler() if ini <= e['ts'] < fim)
+    cliques = sum(int(diario[d].get('cliques') or 0) for d in dias)
+    posts = sum(1 for p in todos_posts() if ini <= p['ts'] < fim)
+    tipo = collections.Counter()
+    for l in vendas:
+        tipo[l.get('tipo') or '?'] += l.get('comissao') or 0
+    return {'de': a, 'ate': b, 'comissao': com, 'gasto': gasto, 'lucro': round(com - gasto, 2),
+            'roi_pct': round(100 * (com - gasto) / gasto, 1) if gasto else None, 'entradas': ent, 'cliques_ml': cliques,
+            'epc': round(com / cliques, 2) if cliques else None, 'posts': posts,
+            'comissao_por_post': round(com / posts, 2) if posts else None,
+            'por_tipo': {k: round(v, 2) for k, v in tipo.items()}, 'vendas': vendas[:200],
+            'atualizado_ml': (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('atualizado')}
+
+
 
 ROTAS_GET = {
     '/saude': lambda q: saude(), '/resumo': resumo, '/posts': lista_posts, '/fila': lambda q: fila(),
@@ -1037,9 +1179,26 @@ ROTAS_GET = {
     '/log': log, '/favoritos': lambda q: favoritos(),
     '/acoes': lambda q: {'itens': acoes()[-200:][::-1], 'prioridade': prioridade(), 'ritmo': ritmo()},
 }
+def post_garimpar(corpo):
+    import importlib
+    import garimpo_painel
+    importlib.reload(garimpo_painel)
+    termos = [str(t)[:60] for t in (corpo.get('termos') or []) if str(t).strip()][:12]
+    if not termos:
+        return 400, {'erro': 'escolha pelo menos um produto'}
+    if not os.path.exists(f'{MEU}/sessoes/ml.json'):
+        return 400, {'erro': 'conecte o Mercado Livre em Conexões primeiro'}
+    r = garimpo_painel.garimpar(termos, float(corpo.get('desconto_min') or 30), float(corpo.get('preco_min') or 0),
+                                int(corpo.get('por_termo') or 10))
+    log_linha(f"painel: garimpo na hora ({', '.join(termos)[:80]}, desconto >= {corpo.get('desconto_min')}%): {len(r['itens'])} achados")
+    return 200, r
+
+
+ROTAS_GET.update({'/anuncios-meta': anuncios_meta, '/roi-dia': roi_dia})
+ROTAS_GET.update({'/garimpo': lambda q: ler_json(f'{MEU}/garimpo.json', {'itens': []})})
 ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: whatsapp(), '/whatsapp-qr': whatsapp_qr})
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
-              '/conexao': post_conexao, '/whatsapp': post_whatsapp}
+              '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar}
 
 
 class H(BaseHTTPRequestHandler):

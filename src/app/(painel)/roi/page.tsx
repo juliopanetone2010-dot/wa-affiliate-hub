@@ -1,62 +1,92 @@
 import { painelSeguro } from '@/lib/painel'
-import { Aviso, Cabecalho, Secao, Stat } from '@/components/ui'
+import { Aviso, Cabecalho, Secao, Stat, StatEscuro, Vazio } from '@/components/ui'
 import { Barras } from '@/components/graficos'
 import ImportarComissoes from '@/components/ImportarComissoes'
 import GastoManual from '@/components/GastoManual'
-import { brl, diaHoje } from '@/lib/formato'
+import Periodo from '@/components/Periodo'
+import { brl, diaHoje, num, pct } from '@/lib/formato'
 
-export default async function Roi() {
-  const { dados, erro } = await painelSeguro('roi?dias=30')
-  const serie: any[] = dados?.serie || []
+const STATUS: Record<string, string> = { IN_REVIEW: 'em análise', APPROVED: 'aprovada', PAID: 'paga', PENDING: 'pendente' }
+
+export default async function Roi({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const sp = await searchParams
+  const periodo = sp.periodo || '7d'
+  const qs = sp.dia ? `dia=${sp.dia}` : `periodo=${periodo}`
+  const [s, dd] = await Promise.all([painelSeguro('roi?dias=30'), painelSeguro(`roi-dia?${qs}`)])
+  const dados = s.dados
+  const d = dd.dados
   const temMeta = dados?.fonte_gasto === 'meta'
-  const erroMeta: string | null = dados?.erro_meta && !String(dados.erro_meta).includes('NoneType') ? dados.erro_meta : null
-  const linhas = serie.map((s) => ({ ...s, dia: s.dia.slice(5), gasto: s.gasto ?? s.gasto_manual }))
-  const tot = linhas.reduce((a, l) => ({
-    gasto: a.gasto + l.gasto, ml: a.ml + l.comissao_ml, amz: a.amz + l.comissao_amazon, ent: a.ent + l.entradas,
-  }), { gasto: 0, ml: 0, amz: 0, ent: 0 })
-  const receita = tot.ml + tot.amz
-  const roi = tot.gasto && receita ? ((receita - tot.gasto) / tot.gasto) * 100 : null
+  const linhas = (dados?.serie || []).map((x: any) => ({ ...x, dia: x.dia.slice(5), gasto: x.gasto ?? x.gasto_manual }))
   const imp = dados?.importado || {}
+  const janela = d ? (d.de === d.ate ? d.de.split('-').reverse().join('/') : `${d.de.slice(8)}/${d.de.slice(5, 7)} a ${d.ate.slice(8)}/${d.ate.slice(5, 7)}`) : ''
 
   return (
     <>
-      <Cabecalho ajuda="Quanto se gasta em anúncio contra quanto volta de comissão. Gasto: Meta Ads pela API (conecte em Conexões) ou lançado à mão. Comissão: ML e Amazon não têm API de ganhos, então importe o CSV dos painéis aqui. ROI = (comissão − gasto) ÷ gasto." titulo="ROI e comissões" sub="Últimos 30 dias: gasto no Meta Ads contra comissão do Mercado Livre e da Amazon" />
-      <Aviso erro={erro} />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat rotulo="Gasto em anúncios" valor={brl(tot.gasto)} icone="anuncio" tom="rosa"
-          detalhe={<span>{temMeta ? 'Meta Ads (API)' : 'lançado à mão'}</span>} />
-        <Stat rotulo="Comissão" valor={brl(receita)} icone="dinheiro"
-          detalhe={<span>ML {brl(tot.ml)} · Amazon {brl(tot.amz)}</span>} />
-        <Stat rotulo="ROI" valor={roi == null ? (receita ? '—' : 'sem dados') : `${Math.round(roi)}%`} icone="seta" tom={roi != null && roi < 0 ? 'rosa' : 'esmeralda'}
-          detalhe={<span>(comissão − gasto) ÷ gasto</span>} />
-        <Stat rotulo="Custo por entrada" valor={tot.ent && tot.gasto ? brl(tot.gasto / tot.ent) : '—'} icone="entrada" tom="indigo"
-          detalhe={<span>{tot.ent} entradas por anúncio · comissão/entrada {tot.ent ? brl(receita / tot.ent) : '—'}</span>} />
-      </div>
-      {erroMeta && <p className="mt-3 text-xs text-perigo">Meta Ads: {erroMeta}</p>}
+      <Cabecalho titulo="ROI e comissões" sub={`Comissão do Mercado Livre (API do painel, atualiza a cada 30 min) contra gasto do Meta Ads · ${janela}`}
+        ajuda="Comissão: vem sozinha do painel de afiliados do Mercado Livre (vendas diretas = compraram o produto do link; indiretas = compraram outra coisa depois do clique). Gasto: Meta Ads pela API. ROI = (comissão − gasto) ÷ gasto. EPC = comissão por clique no link do ML. Escolha um dia para ver cada venda daquele dia. Amazon não tem API e bloqueia o servidor: a comissão dela entra pelo CSV, no fim da página.">
+        <Periodo base="/roi" periodo={periodo} dia={sp.dia} />
+      </Cabecalho>
+      <Aviso erro={dd.erro || s.erro} />
+      {d && (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <Stat rotulo="Comissão" valor={brl(d.comissao)} icone="dinheiro"
+              detalhe={<span>diretas {brl(d.por_tipo?.DIRECT || 0)} · indiretas {brl(d.por_tipo?.INDIRECT || 0)}</span>} />
+            <Stat rotulo="Gasto em anúncios" valor={brl(d.gasto)} icone="anuncio" tom="rosa" detalhe={<span>{temMeta ? 'Meta Ads (API)' : 'lançado à mão'}</span>} />
+            <StatEscuro rotulo="Lucro · ROI" valor={brl(d.lucro)} detalhe={<span>ROI {d.roi_pct == null ? '—' : `${Math.round(d.roi_pct)}%`} · (comissão − gasto) ÷ gasto</span>} />
+            <Stat rotulo="EPC (comissão por clique)" valor={d.epc == null ? '—' : brl(d.epc)} icone="seta" tom="indigo" detalhe={<span>{num(d.cliques_ml)} cliques nos links do ML</span>} />
+            <Stat rotulo="Comissão por post" valor={d.comissao_por_post == null ? '—' : brl(d.comissao_por_post)} icone="envio" tom="ambar"
+              detalhe={<span>{num(d.posts)} posts · {num(d.entradas)} entradas · {d.entradas ? `${brl(d.comissao / d.entradas)}/entrada` : ''}</span>} />
+          </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_340px]">
-        <div className="space-y-6">
-          <Secao titulo="Comissão por dia" sub="Pela data da venda no relatório importado">
-            <Barras moeda dados={linhas} x="dia" series={[
-              { chave: 'comissao_ml', nome: 'Mercado Livre', cor: '#0f9f73' },
-              { chave: 'comissao_amazon', nome: 'Amazon', cor: '#4f5bd5' },
-            ]} />
+          <Secao className="mt-6" titulo={`Vendas ${d.de === d.ate ? 'do dia' : 'do período'} (${d.vendas.length})`} sub={`Mercado Livre · atualizado ${d.atualizado_ml || '—'} · as mais recentes podem estar "em análise"`}>
+            {d.vendas.length ? (
+              <div className="-mx-5 overflow-x-auto">
+                <table className="tabela">
+                  <thead><tr><th></th><th>Produto</th><th>Dia</th><th>Tipo</th><th>Status</th><th className="text-right">Venda</th><th className="text-right">Comissão</th></tr></thead>
+                  <tbody>
+                    {d.vendas.map((v: any, i: number) => (
+                      <tr key={i}>
+                        <td className="w-14">{v.foto ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.foto} alt="" loading="lazy" className="h-10 w-10 rounded-lg border border-borda bg-white object-contain" /> : null}</td>
+                        <td><div className="max-w-[420px] truncate font-medium">{v.produto}</div><div className="text-[11px] text-apagado">{v.categoria}{v.loja ? ` · ${v.loja}` : ''}</div></td>
+                        <td className="num whitespace-nowrap text-xs">{v.data?.split('-').reverse().join('/')}</td>
+                        <td><span className={`pilula ${v.tipo === 'DIRECT' ? 'bg-esmeralda-fundo text-esmeralda-escuro' : 'bg-indigo-50 text-indigo-700'}`}>{v.tipo === 'DIRECT' ? 'direta' : v.tipo === 'INDIRECT' ? 'indireta' : v.tipo || '—'}</span></td>
+                        <td className="text-xs text-apagado">{STATUS[v.status] || v.status || '—'}</td>
+                        <td className="num text-right">{v.valor ? brl(v.valor) : '—'}</td>
+                        <td className="num text-right font-semibold text-esmeralda-escuro">{brl(v.comissao)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <Vazio texto="Nenhuma venda nesse período." />}
           </Secao>
-          <Secao titulo="Gasto em anúncios por dia" sub={temMeta ? 'Meta Ads, conta inteira' : 'Meta não conectado: usando o gasto lançado à mão (conecte em Conexões)'}>
-            <Barras moeda dados={linhas} x="dia" altura={150} series={[{ chave: 'gasto', nome: 'Gasto', cor: '#be4b8f' }]} />
-          </Secao>
-        </div>
-        <div className="space-y-6">
-          <Secao titulo="Importar comissões" sub={Object.entries(imp).map(([f, x]: [string, any]) => `${f}: ${x.de}→${x.ate} (${x.quando})`).join(' · ') || 'Nada importado ainda'}>
-            <ImportarComissoes />
-          </Secao>
-          {!temMeta && (
-            <Secao titulo="Lançar gasto" sub="Enquanto o token do Meta não estiver na Vercel">
-              <GastoManual hoje={diaHoje()} />
-            </Secao>
-          )}
-        </div>
+        </>
+      )}
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <Secao titulo="Comissão por dia (30 dias)" sub="Passe o mouse para ver o valor do dia">
+          <Barras moeda dados={linhas} x="dia" series={[
+            { chave: 'comissao_ml', nome: 'Mercado Livre', cor: '#0f9f73' },
+            { chave: 'comissao_amazon', nome: 'Amazon', cor: '#4f5bd5' },
+          ]} />
+        </Secao>
+        <Secao titulo="Gasto em anúncios por dia (30 dias)" sub={temMeta ? 'Meta Ads, conta inteira' : 'Meta não conectado: gasto lançado à mão'}>
+          <Barras moeda dados={linhas} x="dia" series={[{ chave: 'gasto', nome: 'Gasto', cor: '#be4b8f' }]} />
+        </Secao>
       </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <Secao titulo="Comissão da Amazon (CSV)" sub={Object.entries(imp).map(([f, x]: [string, any]) => `${f}: ${x.de}→${x.ate} (${x.via || x.quando})`).join(' · ') || 'A Amazon não tem API: importe o relatório de ganhos'}>
+          <ImportarComissoes />
+        </Secao>
+        {!temMeta && (
+          <Secao titulo="Lançar gasto" sub="Enquanto o Meta não estiver conectado em Conexões">
+            <GastoManual hoje={diaHoje()} />
+          </Secao>
+        )}
+      </div>
+      <p className="mt-3 text-xs text-apagado">Taxa de conversão do período: {d?.cliques_ml ? pct((100 * d.vendas.length) / d.cliques_ml) : '—'} dos cliques no ML viraram venda.</p>
     </>
   )
 }

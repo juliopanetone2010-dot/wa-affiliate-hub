@@ -19,7 +19,7 @@ async function enviar(rota: string, corpo: unknown) {
   return j
 }
 
-export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { itens: ItemOferta[]; grupos: Grupo[]; modo?: 'postadas' | 'fila' | 'sugestao' }) {
+export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { itens: ItemOferta[]; grupos: Grupo[]; modo?: 'postadas' | 'fila' | 'sugestao' | 'garimpo' }) {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [fav, setFav] = useState<Set<string>>(new Set(itens.filter((i) => i.favorito).map((i) => i.chave)))
   const [turbo, setTurbo] = useState(false)
@@ -43,7 +43,7 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
         acao: nome,
         itens: escolhidos.map((i) => ({
           chave: i.chave, nome: i.nome, link: i.link, url: i.url, por: i.por, funil: i.funil, origem: modo,
-          loja: i.loja, mlb: i.mlb, asin: i.asin, cupom: i.cupom,
+          loja: i.loja, mlb: i.mlb, asin: i.asin, cupom: i.cupom, de: i.de, foto: i.foto,
         })),
         ...extra,
       })

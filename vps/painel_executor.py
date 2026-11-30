@@ -186,6 +186,27 @@ def colocar_na_fila(i):
     return False, f'o espelho recusou: {res}'
 
 
+def colocar_garimpo(i):
+    """Oferta do garimpo na hora: entra na fila do espelho já com o preço do ML (card "direto", igual ao do perfil
+    social), então sai sem esperar outra consulta; o link vira meli.la no publicar()."""
+    mlb, item = (i.get('mlb') or '').upper(), (i.get('chave') or '').upper()
+    if not mlb or not i.get('por') or not i.get('url'):
+        return False, 'oferta do garimpo incompleta'
+    c = r.config()
+    with travas_fila():
+        todos = pend()
+        if not any(x.get('url') == i['url'] for x in todos):
+            todos.append({'loja': 'Mercado Livre', 'pid': mlb, 'asin': None, 'url': i['url'], 'nome': i.get('nome', ''),
+                          'por_post': float(i['por']), 'por': float(i['por']), 'de': float(i.get('de') or 0),
+                          'cupom': '', 'grupo': 'Garimpo na hora (painel)',
+                          'termo': r.termo_do_nome(c, i.get('nome', '')) or 'achadinho', 'geral': False, 'ps5': False,
+                          'ts': time.time(), 'direto': {'item': item, 'pid': mlb, 'nome': i.get('nome', ''),
+                                                        'por': float(i['por']), 'de': float(i.get('de') or 0),
+                                                        'foto': i.get('foto') or ''}})
+            r.gravar_json(eg.PEND, {'itens': todos}, modo=0o600)
+    return True, i['url']
+
+
 def excluir_da_fila(i):
     with travas_fila():
         todos = pend()
@@ -393,6 +414,9 @@ def processar():
                         ok, det = False, 'clonar vale para oferta já postada (a da fila ainda não tem card)'
                     else:
                         ok, det = repostar(i, destinos=p.get('grupos') or [])
+                elif acao == 'postar_agora' and origem == 'garimpo':
+                    ok, url = colocar_garimpo(i)
+                    ok, det = postar_da_fila({**i, 'url': url}) if ok else (False, url)
                 elif acao == 'postar_agora':
                     if origem == 'fila':
                         ok, det = postar_da_fila(i)
@@ -402,8 +426,8 @@ def processar():
                     else:
                         ok, det = repostar(i)
                 elif acao in ('enviar_fila', 'inicio_fila'):
-                    if origem == 'sugestao':
-                        ok, url = colocar_na_fila(i)
+                    if origem in ('sugestao', 'garimpo'):
+                        ok, url = colocar_garimpo(i) if origem == 'garimpo' else colocar_na_fila(i)
                         if ok:
                             i = {**i, 'url': url}
                             origem = 'fila'

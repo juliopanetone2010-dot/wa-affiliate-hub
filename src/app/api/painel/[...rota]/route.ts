@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server'
 import { painel } from '@/lib/painel'
 
 // Rotas que o navegador pode chamar (o middleware já exige login).
-const POST_OK = new Set(['acao', 'favorito', 'comissoes', 'gasto', 'conexao', 'whatsapp'])
+export const maxDuration = 60
+
+const POST_OK = new Set(['acao', 'favorito', 'comissoes', 'gasto', 'conexao', 'whatsapp', 'garimpar'])
 const GET_OK = new Set(['whatsapp', 'whatsapp-qr', 'conexoes'])
 
 async function repassar(r: string, init?: { method: string; body: unknown }) {
