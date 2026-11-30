@@ -8,6 +8,7 @@ Roda no venv /root/painel-dash/.venv (pywebpush), separado do Python dos robôs.
     push.py enviar TIPO "título" "texto" [url]   -> manda para quem assinou esse tipo
     push.py vendas                      -> confere vendas novas do ML (comissoes.json) e avisa
     push.py numeros                     -> avisa se um número do WhatsApp saiu do ar
+    push.py conexoes                    -> avisa se a sessão do ML/Amazon caiu, voltou ou vai vencer
 Assinaturas em /root/painel-dash/push-assinaturas.json (gravadas pela API).
 """
 import base64
@@ -127,6 +128,49 @@ def numeros():
     gravar(estado_arq, agora, 0o644)
 
 
+def conexoes():
+    """30/11 Julio: avisa no celular quando a sessão do ML ou da Amazon cai, volta, ou vai vencer (3 dias antes)."""
+    subs = ler(SUBS, {'itens': []})
+    if not subs.get('migr_conexoes'):  # quem já tinha o celular cadastrado passa a receber este tipo
+        for x in subs.get('itens', []):
+            if 'conexoes' not in (x.get('tipos') or []):
+                x['tipos'] = (x.get('tipos') or []) + ['conexoes']
+        subs['migr_conexoes'] = True
+        gravar(SUBS, subs)
+    est_arq = f'{MEU}/push-conexoes.json'
+    est = ler(est_arq, {})
+    nomes = {'ml': 'Mercado Livre (meli.la)', 'ml_ganhos': 'Mercado Livre (comissão)', 'amazon': 'Amazon (amzn.to)',
+             'amazon_ganhos': 'Amazon (comissão)'}
+    st = ler(f'{MEU}/sessoes-status.json', {})
+    for k, nome in nomes.items():
+        ok = (st.get(k) or {}).get('ok')
+        if ok is None:
+            continue
+        antes = est.get(k)
+        if antes is not None and antes != ok:
+            if not ok:
+                enviar('conexoes', f'Conexão caiu: {nome}', ((st.get(k) or {}).get('detalhe') or 'reconecte em Conexões')[:120], '/conexoes')
+            else:
+                enviar('conexoes', f'Conexão voltou: {nome}', 'Funcionando de novo.', '/conexoes')
+        est[k] = ok
+    try:
+        sys.path.insert(0, MEU)
+        import sessao_cookies
+        vence = sessao_cookies.vence_ml()
+    except Exception:  # noqa: BLE001
+        vence = None
+    if vence:
+        from datetime import datetime
+        dias = (vence - datetime.now(vence.tzinfo)).total_seconds() / 86400
+        marca = vence.strftime('%Y-%m-%d')
+        if dias <= 3 and est.get('avisou_vence_ml') != marca:
+            enviar('conexoes', f'Sessão do Mercado Livre vence {"hoje" if dias < 1 else f"em {int(dias)} dia(s)"}',
+                   'Cole o cURL do Gerador de links de novo em Conexões para não parar.', '/conexoes')
+            est['avisou_vence_ml'] = marca
+        est['vence_ml'] = vence.strftime('%d/%m/%Y %H:%M')
+    gravar(est_arq, est, 0o644)
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     if cmd == 'chave':
@@ -137,3 +181,5 @@ if __name__ == '__main__':
         print(vendas())
     elif cmd == 'numeros':
         numeros()
+    elif cmd == 'conexoes':
+        conexoes()

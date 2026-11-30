@@ -166,6 +166,12 @@ def _pedir(req, url_alvo, loja):
     r = urllib.request.Request(url, data=corpo.encode() if corpo else None, method=req.get('metodo', 'POST'),
                                headers=headers)
     with urllib.request.urlopen(r, timeout=20) as resp:
+        if loja == 'ml':
+            try:
+                import sessao_cookies as _sc
+                _sc.guardar('ml.json', resp)
+            except Exception:  # noqa: BLE001
+                pass
         return resp.read().decode('utf-8', 'replace')
 
 
@@ -188,6 +194,12 @@ def _gerar_central(url_alvo, cache=True):
     try:
         with urllib.request.urlopen(urllib.request.Request(u, headers=h), timeout=20) as r:
             d = json.loads(r.read())
+            try:
+                import sessao_cookies as _sc
+                _sc.guardar('amazon_status.json', r)
+                _sc.guardar('amazon_export.json', r)
+            except Exception:  # noqa: BLE001
+                pass
     except urllib.error.HTTPError as e:
         _status('amazon', False, f'Central de Associados recusou (HTTP {e.code}): reconecte a Amazon (relatório) em Conexões')
         return None

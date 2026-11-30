@@ -29,7 +29,7 @@ export default async function Conexoes() {
             <div className="cartao p-5 md:col-span-2"><ChaveSoCurto ligado={d.so_curto} /></div>
           </div>
           <div className="grid gap-6 xl:grid-cols-2">
-            <Secao titulo="Mercado Livre · meli.la" sub={d.ml.ultimo_ok ? `último link gerado ${d.ml.ultimo_ok} · ${d.ml.gerados || 0} no total` : 'gera o meli.la de cada oferta no servidor'} acao={<Estado x={d.ml} />}>
+            <Secao titulo="Mercado Livre · meli.la" sub={`${d.ml.ultimo_ok ? `último link gerado ${d.ml.ultimo_ok} · ${d.ml.gerados || 0} no total` : 'gera o meli.la de cada oferta no servidor'}${d.ml.vence ? ` · sessão vale até ${d.ml.vence}` : ''}${d.ml.renovado ? ` (renovada sozinha ${d.ml.renovado})` : ''}`} acao={<Estado x={d.ml} />}>
               {d.ml.detalhe && d.ml.ok === false && <p className="mb-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{d.ml.detalhe}</p>}
               <ol className="mb-4 list-decimal space-y-1 pl-4 text-xs text-apagado">
                 <li>No Chrome logado, abra <a className="font-semibold" href="https://www.mercadolivre.com.br/afiliados/linkbuilder" target="_blank" rel="noreferrer">Gerador de links</a> e aperte F12 › aba Rede (Network).</li>

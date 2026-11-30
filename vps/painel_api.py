@@ -1262,6 +1262,14 @@ def conexoes():
     m = meta_cfg()
     out['meta'] = {'conectado': bool(m), 'conta': (m or {}).get('conta'), 'desde': (m or {}).get('salvo'),
                    'erro': (m or {}).get('erro')}
+    try:
+        import sessao_cookies
+        v = sessao_cookies.vence_ml()
+        out['ml']['vence'] = v.strftime('%d/%m/%Y') if v else None
+        out['ml']['renovado'] = (ler_json(f'{MEU}/sessoes/ml.json', {}) or {}).get('renovado')
+        out['amazon_ganhos']['renovado'] = (ler_json(f'{MEU}/sessoes/amazon_status.json', {}) or {}).get('renovado')
+    except Exception:  # noqa: BLE001
+        pass
     out['so_curto'] = enc.config().get('so_curto', True)
     try:
         import atualizacao

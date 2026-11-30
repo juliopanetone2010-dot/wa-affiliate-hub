@@ -10,6 +10,7 @@ Cron a cada 30 min (/etc/cron.d/painel-dash).
 """
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -56,6 +57,12 @@ def pegar(caminho, ini, fim, extra=None):
          '_t': int(time.time() * 1000), **(extra or {})}
     req = urllib.request.Request(BASE + caminho + '?' + urllib.parse.urlencode(q), headers=cabecalhos())
     with urllib.request.urlopen(req, timeout=30) as r:
+        try:
+            sys.path.insert(0, MEU)
+            import sessao_cookies as _sc
+            _sc.guardar('ml.json', r)
+        except Exception:  # noqa: BLE001
+            pass
         return json.loads(r.read())
 
 
@@ -69,7 +76,28 @@ def status(ok, detalhe=''):
     os.replace(tmp, f'{MEU}/sessoes-status.json')
 
 
+def visitar_painel():
+    """A cada 6 h abre o painel de afiliados como o navegador faz: perto do vencimento o ML troca o cookie de sessão
+    (nsa_rotok) e o sessao_cookies guarda o novo. Assim a sessão colada em Conexões não vence."""
+    marca = f'{MEU}/.ml-visita'
+    try:
+        if time.time() - os.path.getmtime(marca) < 6 * 3600:
+            return
+    except FileNotFoundError:
+        pass
+    open(marca, 'w').close()
+    try:
+        import sessao_cookies as _sc
+        h = cabecalhos()
+        h['accept'] = 'text/html'
+        r = urllib.request.urlopen(urllib.request.Request('https://www.mercadolivre.com.br/afiliados/dashboard', headers=h), timeout=30)
+        _sc.guardar('ml.json', r)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main():
+    visitar_painel()
     hoje = datetime.now(BRT).date()
     ini, fim = hoje - timedelta(days=DIAS), hoje + timedelta(days=1)  # o fim do filtro é exclusivo: inclui hoje
     try:

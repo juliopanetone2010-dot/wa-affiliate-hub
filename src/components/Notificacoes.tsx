@@ -5,6 +5,7 @@ type Aparelho = { id: string; nome: string; tipos: string[]; desde?: string; ult
 const TIPOS: [string, string, string][] = [
   ['vendas', 'Vendas novas', 'cada venda que entra no painel do ML, com produto e comissão'],
   ['numeros', 'Número do WhatsApp', 'quando um número cai ou volta'],
+  ['conexoes', 'Conexões (ML e Amazon)', 'quando uma sessão cai, volta ou vai vencer'],
 ]
 
 function b64(s: string) {
@@ -39,7 +40,7 @@ export default function Notificacoes() {
       const reg = await navigator.serviceWorker.register('/sw.js')
       await navigator.serviceWorker.ready
       const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(info.chave) }))
-      const r = await post({ acao: 'assinar', assinatura: sub.toJSON(), tipos: ['vendas', 'numeros'], nome })
+      const r = await post({ acao: 'assinar', assinatura: sub.toJSON(), tipos: ['vendas', 'numeros', 'conexoes'], nome })
       setMsg(r.ok ? 'Ativado neste aparelho. Mande um teste para conferir.' : 'O servidor não aceitou a assinatura.')
       carregar()
     } catch (e) {

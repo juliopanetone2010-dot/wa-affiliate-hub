@@ -341,8 +341,20 @@ def _renovar_token(*reqs):
     """O "authorization: Bearer" do cURL vence em ~1 h; os cookies duram. A página da Central traz um token novo
     (associateIdentityToken) a cada carga: pega ele e troca nas chamadas."""
     h = {k: v for k, v in _cab(reqs[0]).items() if k.lower() in ('cookie', 'user-agent', 'accept-language')}
-    html = urllib.request.urlopen(urllib.request.Request('https://associados.amazon.com.br/p/reporting/earnings', headers=h),
-                                  timeout=30).read().decode('utf-8', 'replace')
+    _resp = urllib.request.urlopen(urllib.request.Request('https://associados.amazon.com.br/p/reporting/earnings', headers=h),
+                                   timeout=30)
+    html = _resp.read().decode('utf-8', 'replace')
+    try:
+        import sessao_cookies as _sc  # a Amazon renova os cookies na carga da página: guarda nas duas chamadas
+        if _sc.guardar('amazon_status.json', _resp) + _sc.guardar('amazon_export.json', _resp):
+            for r in reqs:
+                novo = ler(f'{MEU}/sessoes/amazon_status.json', {}).get('headers', {})
+                ck = next((v for k, v in novo.items() if k.lower() == 'cookie'), None)
+                for k in list(r['headers']):
+                    if k.lower() == 'cookie' and ck:
+                        r['headers'][k] = ck
+    except Exception:  # noqa: BLE001
+        pass
     m = re.search(r'associateIdentityToken\\?"\s*:\s*\\?"([A-Za-z0-9._\-]{50,})', html)
     if not m:
         return False

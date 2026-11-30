@@ -84,6 +84,11 @@ def buscar(termo, paginas=2):
         req = urllib.request.Request(URL, data=corpo, headers=_headers(), method='POST')
         with urllib.request.urlopen(req, timeout=25) as r:
             d = json.loads(r.read())
+            try:
+                import sessao_cookies as _sc
+                _sc.guardar('ml.json', r)  # sessão do ML segue renovada como no navegador
+            except Exception:  # noqa: BLE001
+                pass
         cards = (d.get('polycard_client_model') or {}).get('polycards') or []
         out += [x for x in (_card(c) for c in cards) if x]
         if not d.get('next_offset'):
