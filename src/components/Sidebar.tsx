@@ -18,6 +18,7 @@ export const MENU = [
     { href: '/garimpo', nome: 'Garimpar', icone: 'radar' },
     { href: '/link', nome: 'Postar link', icone: 'link' },
     { href: '/concorrentes', nome: 'Concorrentes', icone: 'radar' },
+    { href: '/interagir', nome: 'Interagir', icone: 'pessoas' },
   ] },
   { titulo: 'Crescimento', itens: [
     { href: '/anuncios', nome: 'Anúncios', icone: 'anuncio' },

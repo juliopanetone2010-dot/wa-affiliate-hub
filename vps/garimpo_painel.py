@@ -129,7 +129,10 @@ SINONIMOS = {'casa': 'casa', 'lar': 'casa', 'limpeza': 'limpeza', 'higiene': 'hi
 ENFEITE = {'oferta', 'ofertas', 'promo', 'promocao', 'promoção', 'promocoes', 'promoções', 'achadinho', 'achadinhos',
            'barato', 'barata', 'baratos', 'baratas', 'desconto', 'descontos', 'melhor', 'melhores', 'para', 'pra', 'pro',
            'de', 'do', 'da', 'dos', 'das', 'no', 'na', 'em', 'com', 'coisa', 'coisas', 'produto', 'produtos', 'item',
-           'itens', 'tudo', 'top', 'boas', 'bons', 'boa', 'bom', 'quero', 'garimpar', 'garimpa', 'procura', 'busca'}
+           'itens', 'tudo', 'top', 'boas', 'bons', 'boa', 'bom', 'quero', 'garimpar', 'garimpa', 'procura', 'busca',
+           'um', 'uma', 'uns', 'umas', 'o', 'a', 'os', 'as', 'eu', 'me', 'meu', 'minha', 'tem', 'teria', 'procuro',
+           'procurando', 'preciso', 'precisando', 'gostaria', 'queria', 'alguem', 'alguém', 'favor', 'pfv', 'pf', 'por',
+           'mais', 'muito', 'nova', 'novo', 'urgente', 'hoje', 'ai', 'aí', 'aqui', 'esse', 'essa', 'isso', 'também', 'tambem'}
 
 
 ACESSORIO = ('suport', 'porta', 'dispens', 'acessori', 'capa', 'organiz', 'refil', 'adesiv', 'peca', 'tapete', 'saboneteira', 'lixeira')
@@ -165,7 +168,7 @@ def entender(termos):
         if t == GERAIS:
             out.append(t)
             continue
-        t = t.lower()
+        t = re.sub(r'[?!.:;"()*_~]', ' ', t.lower())
         for comp in ('lava e seca', 'cama mesa e banho', 'tv e som', 'mesa e cadeira'):
             t = t.replace(comp, comp.replace(' e ', '_e_'))
         # "ofertas" no meio também separa: "papel higiênico ofertas para casa" = papel higiênico + casa

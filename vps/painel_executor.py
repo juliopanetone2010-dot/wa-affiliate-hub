@@ -532,6 +532,154 @@ def rodar_prioridade(estado):
     marcar(estado, item['aid'], 'feito' if ok else 'recusado', f'{item.get("nome", "")[:60]}: {det}')
 
 
+# ------------------------------------------------------------------ interagir com o grupo (30/11)
+# Julio: "uma aba pra interagir com o grupo, perguntando o que a galera quer comprar ... 2 vezes por dia, postar
+# sozinho via servidor, marcar geral e esperar 30 min pra ler, depois ler e postar o que marcaram, tudo sozinho se
+# eu deixar a opção interagir ligada". Config em interagir.json (dash), estado por funil em interagir-estado*.json.
+INTERAGIR = f'{MEU}/interagir.json'
+INTER_ESTADO = f'{MEU}/interagir-estado{SUF}.json'
+TEXTO_PADRAO = {
+    'casa': '📣 *Pessoal, o que vocês estão procurando pra casa?*\n\nResponde aqui embaixo com o produto que você quer '
+            'comprar (ex.: air fryer, ventilador, jogo de panelas, lava e seca). Daqui a {espera} minutos eu garimpo as '
+            'melhores ofertas do que vocês pedirem e posto aqui no grupo! 🛒',
+    'acai': '📣 *Pessoal, o que vocês querem de mercado?*\n\nResponde aqui embaixo com o que você está precisando '
+            '(ex.: café, fralda, sabão em pó, papel higiênico). Daqui a {espera} minutos eu garimpo as melhores ofertas '
+            'do que vocês pedirem e posto aqui no grupo! 🛒',
+}
+LIXO_RESPOSTA = re.compile(r'https?://|^\W*$|^(ok|blz|vlw|obg|obrigad[oa]|kkk+|haha+|sim|nao|não|bom dia|boa tarde|boa noite|oi|ola|olá|amem|amém)\W*$', re.I)
+
+
+def interagir_cfg():
+    c = ler(INTERAGIR, {})
+    return {'ativo': bool(c.get('ativo')), 'horarios': c.get('horarios') or ['11:00', '19:00'],
+            'espera_min': int(c.get('espera_min') or 30), 'max_posts': int(c.get('max_posts') or 5),
+            'desconto_min': float(c.get('desconto_min') or 20), 'marcar_todos': c.get('marcar_todos', True) is not False,
+            'funis': c.get('funis') or {'casa': True, 'mercado': True}, 'textos': c.get('textos') or {}}
+
+
+def _participantes(gid):
+    try:
+        ps = r.api('GET', f'/api/{r.SESSAO}/groups/{gid}/participants') or []
+        return [p.get('id') if isinstance(p, dict) else p for p in ps if (p.get('id') if isinstance(p, dict) else p)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _perguntar(cfg, rid, agora_):
+    texto = (cfg['textos'].get(NOME_FUNIL) or TEXTO_PADRAO.get(FUNIL, TEXTO_PADRAO['casa'])).replace('{espera}', str(cfg['espera_min']))
+    enviados = {}
+    minimo = int(r.config().get('MIN_MEMBROS_POSTAR') or 0)
+    # grupo novo (abaixo do mínimo de membros) não recebe oferta, então também não recebe a pergunta
+    for g in [g for g in r.grupos(todos=True) if not minimo or r.membros_do_grupo(g['id']) >= minimo]:
+        corpo = {'session': r.SESSAO, 'chatId': g['id'], 'text': texto}
+        if cfg['marcar_todos']:
+            corpo['mentions'] = _participantes(g['id'])  # marca todo mundo sem escrever os números (menção oculta)
+        try:
+            resp = r.api('POST', '/api/sendText', corpo) or {}
+            enviados[g['id']] = {'nome': g.get('nome', ''), 'msg': (resp.get('id') if isinstance(resp, dict) else '') or ''}
+        except Exception as e:  # noqa: BLE001
+            enviados[g['id']] = {'nome': g.get('nome', ''), 'erro': str(e)[:150]}
+        time.sleep(3)
+    r.log(f'painel: interagir {NOME_FUNIL}: pergunta enviada em {sum(1 for x in enviados.values() if "erro" not in x)} grupo(s)')
+    return {'id': rid, 'ts': time.time(), 'quando': agora_.strftime('%Y-%m-%d %H:%M'), 'status': 'aguardando',
+            'grupos': enviados, 'texto': texto}
+
+
+def _ler_respostas(x):
+    import collections
+    import garimpo_painel as gp
+    pedidos, quem = collections.Counter(), {}
+    respostas = []
+    for gid in x['grupos']:
+        try:
+            msgs = r.api('GET', f'/api/{r.SESSAO}/chats/{gid}/messages?limit=300&downloadMedia=false') or []
+        except Exception:  # noqa: BLE001
+            continue
+        for m in msgs:
+            if m.get('fromMe') or float(m.get('timestamp') or 0) < x['ts'] - 5:
+                continue
+            corpo = (m.get('body') or '').strip()
+            if not corpo or len(corpo) > 120 or LIXO_RESPOSTA.search(corpo):
+                continue
+            termos, _ = gp.entender([corpo[:80]])
+            termos = [t for t in termos if 3 <= len(t) <= 40 and not t.isdigit()][:3]
+            pessoa = m.get('participant') or m.get('author') or m.get('from')
+            for t in termos:
+                if (pessoa, t) in quem:
+                    continue  # cada pessoa conta 1 vez por produto
+                quem[(pessoa, t)] = 1
+                pedidos[t] += 1
+            if termos:
+                respostas.append({'grupo': x['grupos'][gid].get('nome', ''), 'texto': corpo[:80], 'termos': termos})
+    return pedidos, respostas
+
+
+def _responder_e_postar(cfg, x, pedidos):
+    import garimpo_painel as gp
+    top = [t for t, _ in pedidos.most_common(cfg['max_posts'])]
+    x['pedidos'] = pedidos.most_common(15)
+    if not top:
+        x['status'], x['resultado'] = 'sem pedidos', 'ninguém respondeu com um produto'
+        return
+    res = gp.garimpar(top, desconto_min=cfg['desconto_min'], por_termo=3, ignorar_min=60)
+    escolhidos, vistos = [], set()
+    for t in top:
+        it = next((i for i in res.get('itens', []) if i.get('termo') == t and i['chave'] not in vistos and not i.get('postado_em')), None)
+        if it:
+            vistos.add(it['chave'])
+            escolhidos.append(it)
+    achou = [i['termo'] for i in escolhidos]
+    faltou = [t for t in top if t not in achou]
+    aviso = '🔎 *Anotado!* Vocês pediram: ' + ', '.join(top) + '.'
+    aviso += ('\n\nAs ofertas saem aqui nos próximos minutos 👇' if escolhidos else '')
+    if faltou:
+        aviso += f'\n\nAgora não achei desconto bom para: {", ".join(faltou)}. Fico de olho!'
+    for gid in x['grupos']:
+        try:
+            r.api('POST', '/api/sendText', {'session': r.SESSAO, 'chatId': gid, 'text': aviso})
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(2)
+    prio = ler(PRIORIDADE, {'itens': []})
+    for k, i in enumerate(escolhidos):
+        prio['itens'].insert(k, {'chave': i['chave'], 'mlb': i['mlb'], 'nome': i['nome'], 'url': i['url'], 'por': i['por'],
+                                 'de': i['de'], 'foto': i['foto'], 'funil': NOME_FUNIL, 'origem': 'garimpo',
+                                 'loja': 'Mercado Livre', 'tipo': 'garimpo', 'aid': f'interagir-{x["id"]}', 'ts': time.time()})
+    gravar(PRIORIDADE, prio)
+    x['status'] = 'feito'
+    x['postar'] = [{'termo': i['termo'], 'nome': i['nome'], 'por': i['por'], 'desconto': i['desconto']} for i in escolhidos]
+    x['faltou'] = faltou
+    r.log(f'painel: interagir {NOME_FUNIL}: pediram {", ".join(top)}; {len(escolhidos)} na frente da fila do painel')
+
+
+def rodar_interagir():
+    cfg = interagir_cfg()
+    if not cfg['ativo'] or not cfg['funis'].get(NOME_FUNIL, False):
+        return
+    est = ler(INTER_ESTADO, {'rodadas': []})
+    agora_ = agora()
+    c = r.config()
+    hoje, hm = agora_.strftime('%Y-%m-%d'), agora_.strftime('%H:%M')
+    mudou = False
+    for h in cfg['horarios']:
+        rid = f'{hoje} {h}'
+        fim = (datetime.strptime(h, '%H:%M') + timedelta(minutes=20)).strftime('%H:%M')
+        if h <= hm < fim and not any(x['id'] == rid for x in est['rodadas']):
+            if not r.na_janela(c, agora_) or r.status_sessao() != 'WORKING':
+                continue
+            est['rodadas'].append(_perguntar(cfg, rid, agora_))
+            mudou = True
+    for x in est['rodadas']:
+        if x['status'] == 'aguardando' and time.time() - x['ts'] >= cfg['espera_min'] * 60:
+            pedidos, respostas = _ler_respostas(x)
+            x['respostas'] = respostas[:60]
+            _responder_e_postar(cfg, x, pedidos)
+            mudou = True
+    if mudou:
+        est['rodadas'] = est['rodadas'][-30:]
+        gravar(INTER_ESTADO, est)
+
+
 def processar():
     estado = ler(ESTADO, {})
     pedidos = []
@@ -642,6 +790,10 @@ def processar():
         status = 'na fila' if espera else ('feito' if all(o for o, _, _ in res) else 'parcial' if any(o for o, _, _ in res) else 'recusado')
         marcar(estado, aid, status, ' · '.join(f'{n}: {d}' for _, n, d in res))
         gravar(ESTADO, estado)
+    try:
+        rodar_interagir()  # antes da prioridade: os pedidos do grupo entram na frente
+    except Exception as e:  # noqa: BLE001
+        r.log(f'painel: interagir falhou: {type(e).__name__}: {str(e)[:150]}')
     rodar_prioridade(estado)
     gravar(ESTADO, estado)
     try:

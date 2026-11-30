@@ -1069,6 +1069,37 @@ def waha(metodo, caminho, corpo=None, cru=False):
         return b if cru else (json.loads(b) if b else {})
 
 
+def interagir(q=None):
+    cfg = ler_json(f'{MEU}/interagir.json', {}) or {}
+    rodadas = []
+    for nome, funil in (('interagir-estado.json', 'casa'), ('interagir-estado-acai.json', 'mercado')):
+        for x in (ler_json(f'{MEU}/{nome}', {}) or {}).get('rodadas', []):
+            rodadas.append({**{k: v for k, v in x.items() if k != 'grupos'}, 'funil': funil,
+                            'grupos': [g.get('nome') or gid for gid, g in (x.get('grupos') or {}).items()],
+                            'erros': [g.get('erro') for g in (x.get('grupos') or {}).values() if g.get('erro')]})
+    rodadas.sort(key=lambda x: x.get('ts', 0), reverse=True)
+    return {'config': {'ativo': bool(cfg.get('ativo')), 'horarios': cfg.get('horarios') or ['11:00', '19:00'],
+                       'espera_min': int(cfg.get('espera_min') or 30), 'max_posts': int(cfg.get('max_posts') or 5),
+                       'desconto_min': float(cfg.get('desconto_min') or 20), 'marcar_todos': cfg.get('marcar_todos', True) is not False,
+                       'funis': cfg.get('funis') or {'casa': True, 'mercado': True}, 'textos': cfg.get('textos') or {}},
+            'rodadas': rodadas[:20]}
+
+
+def post_interagir(corpo):
+    cfg = ler_json(f'{MEU}/interagir.json', {}) or {}
+    hs = [h for h in (corpo.get('horarios') or cfg.get('horarios') or []) if re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', str(h))][:4]
+    novo = {'ativo': bool(corpo.get('ativo', cfg.get('ativo'))), 'horarios': sorted(set(hs)) or ['11:00', '19:00'],
+            'espera_min': max(10, min(120, int(corpo.get('espera_min') or cfg.get('espera_min') or 30))),
+            'max_posts': max(1, min(10, int(corpo.get('max_posts') or cfg.get('max_posts') or 5))),
+            'desconto_min': max(5, min(80, float(corpo.get('desconto_min') or cfg.get('desconto_min') or 20))),
+            'marcar_todos': bool(corpo.get('marcar_todos', cfg.get('marcar_todos', True))),
+            'funis': {k: bool(v) for k, v in (corpo.get('funis') or cfg.get('funis') or {'casa': True, 'mercado': True}).items() if k in ('casa', 'mercado')},
+            'textos': {k: str(v)[:700] for k, v in (corpo.get('textos') or cfg.get('textos') or {}).items() if k in ('casa', 'mercado') and str(v).strip()}}
+    gravar_json(f'{MEU}/interagir.json', novo)
+    log_linha(f"painel: interagir {'ligado' if novo['ativo'] else 'desligado'} ({', '.join(novo['horarios'])})")
+    return 200, {'ok': True, 'config': novo}
+
+
 def foto_msg(q):
     """Foto que o concorrente postou junto da oferta (30/11: sugestões sem imagem). Vem do WhatsApp do próprio
     servidor (a mensagem está nos grupos em que os nossos números estão), guardada em fotos-msg/. Base64 para a dash."""
@@ -1430,7 +1461,7 @@ def roi_dia(q):
 
 
 ROTAS_GET = {
-    '/foto-msg': foto_msg, '/saude': lambda q: saude(), '/resumo': resumo, '/posts': lista_posts, '/fila': lambda q: fila(),
+    '/foto-msg': foto_msg, '/interagir': interagir, '/saude': lambda q: saude(), '/resumo': resumo, '/posts': lista_posts, '/fila': lambda q: fila(),
     '/concorrentes': concorrentes, '/em-alta': lambda q: {'itens': em_alta(float(q.get('horas', 6)), int(q.get('minimo', 2)), q.get('funil'))[:80]},
     '/ranking': ranking, '/anuncios': lambda q: anuncios(), '/roi': roi, '/config': lambda q: config(),
     '/membros': lambda q: {'series': serie_membros(int(q.get('dias', 7))), 'grupos': grupos_nossos()},
@@ -1555,7 +1586,7 @@ ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: what
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
               '/conexao': post_conexao, '/whatsapp': post_whatsapp, '/garimpar': post_garimpar,
               '/piloto': post_piloto, '/push': post_push, '/link': post_link,
-              '/cancelar': post_cancelar}
+              '/cancelar': post_cancelar, '/interagir': post_interagir}
 
 
 class H(BaseHTTPRequestHandler):
