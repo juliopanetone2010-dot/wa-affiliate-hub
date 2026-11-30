@@ -13,13 +13,21 @@ function b64(s: string) {
 const post = (corpo: unknown) =>
   fetch('/api/painel/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
 
-export type Suporte = 'ok' | 'ios-instalar' | 'nao'
+export type Suporte = 'ok' | 'ios-instalar' | 'android-chrome' | 'nao'
+
+/** Link que abre esta página no Chrome do Android (sai do navegador de dentro do WhatsApp/Instagram) */
+export function linkChrome(caminho = '/notificacoes') {
+  return `intent://${location.host}${caminho}#Intent;scheme=https;package=com.android.chrome;end`
+}
 
 export function suporteAvisos(): Suporte {
   if (typeof window === 'undefined') return 'nao'
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
   const instalado = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return ios && !instalado ? 'ios-instalar' : 'nao'
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    if (ios) return instalado ? 'nao' : 'ios-instalar'
+    return /android/i.test(navigator.userAgent) ? 'android-chrome' : 'nao'
+  }
   return 'ok'
 }
 
@@ -46,7 +54,8 @@ export async function jaAtivado() {
 export async function ativarAvisos(): Promise<{ ok: boolean; msg: string }> {
   const s = suporteAvisos()
   if (s === 'ios-instalar') return { ok: false, msg: 'No iPhone, primeiro adicione a dash à Tela de Início (Safari › Compartilhar › Adicionar à Tela de Início) e abra pelo ícone.' }
-  if (s === 'nao') return { ok: false, msg: 'Este navegador não aceita notificações. No Android use o Chrome.' }
+  if (s === 'android-chrome') return { ok: false, msg: 'Este navegador (provavelmente o de dentro do WhatsApp ou Instagram) não aceita avisos. Toque em "Abrir no Chrome".' }
+  if (s === 'nao') return { ok: false, msg: 'Este navegador não aceita notificações. No Android use o Chrome; no iPhone, o Safari com a dash na Tela de Início (iOS 16.4 ou mais novo).' }
   const perm = await Notification.requestPermission()
   if (perm !== 'granted') return { ok: false, msg: 'Você não liberou as notificações. Libere nas configurações do site (cadeado ao lado do endereço) e toque de novo.' }
   const info = await fetch('/api/painel/push').then((r) => r.json())

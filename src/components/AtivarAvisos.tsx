@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ativarAvisos, jaAtivado, suporteAvisos, type Suporte } from '@/lib/avisos'
+import { ativarAvisos, jaAtivado, linkChrome, suporteAvisos, type Suporte } from '@/lib/avisos'
 import Icone from './Icone'
 
 // Faixa no celular (e sino no topo) para ligar os avisos com um toque. Some quando o aparelho já recebe.
@@ -71,7 +71,14 @@ export default function AtivarAvisos({ modo = 'faixa' }: { modo?: 'faixa' | 'sin
         <div className="min-w-0 flex-1">
           <div className="text-[15px] font-semibold">Avisos neste celular</div>
           <div className="text-[12.5px] text-slate-300">Venda nova, número do WhatsApp caído e conexão do ML/Amazon. Um toque e pronto.</div>
-          {suporte === 'ios-instalar' ? <div className="text-slate-200">{iosPassos}</div> : (
+          {suporte === 'android-chrome' ? (
+            <div className="mt-2 text-[12.5px] text-slate-200">
+              Você abriu a dash por dentro de outro app (WhatsApp, Instagram…), que não aceita avisos.
+              <a href={linkChrome()} className="mt-2 flex h-11 w-full items-center justify-center rounded-full bg-lima text-[15px] font-semibold text-noite">Abrir no Chrome</a>
+            </div>
+          ) : suporte === 'nao' ? (
+            <p className="mt-2 text-[12.5px] text-slate-200">Este navegador não aceita avisos. No Android, abra <b>dash.conferidos.com</b> no Chrome. No iPhone, no Safari, e adicione à Tela de Início (iOS 16.4 ou mais novo).</p>
+          ) : suporte === 'ios-instalar' ? <div className="text-slate-200">{iosPassos}</div> : (
             <button onClick={ligar} disabled={ocupado} className="mt-3 h-11 w-full rounded-full bg-lima text-[15px] font-semibold text-noite disabled:opacity-60">
               {ocupado ? 'Ativando…' : instalar ? 'Instalar o app e ativar avisos' : 'Ativar avisos'}
             </button>

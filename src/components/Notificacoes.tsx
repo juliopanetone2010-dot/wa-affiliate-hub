@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ativarAvisos, nomeAparelho } from '@/lib/avisos'
+import { ativarAvisos, linkChrome, nomeAparelho } from '@/lib/avisos'
 
 type Aparelho = { id: string; nome: string; tipos: string[]; desde?: string; ultimo_envio?: string }
 const TIPOS: [string, string, string][] = [
@@ -66,7 +66,12 @@ export default function Notificacoes() {
             <li className="text-apagado">O iPhone só deixa notificação de site instalado na tela de início (iOS 16.4 ou mais novo).</li>
           </ol>
         ) : suporte === 'nao' ? (
-          <p className="mt-3 text-sm text-apagado">Este navegador não aceita notificações. No Android use o Chrome; no iPhone, o Safari com a dash adicionada à Tela de Início.</p>
+          <div className="mt-3 space-y-2 text-sm text-apagado">
+            <p>Este navegador não aceita notificações. Acontece quando a dash é aberta por dentro do WhatsApp ou do Instagram.</p>
+            {/android/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '') ? (
+              <a href={linkChrome()} className="botao-pri inline-flex h-11 items-center px-5">Abrir no Chrome</a>
+            ) : <p>No iPhone: abra <b>dash.conferidos.com</b> no <b>Safari</b>, adicione à Tela de Início e ative pelo ícone (iOS 16.4 ou mais novo).</p>}
+          </div>
         ) : (
           <div className="mt-3 space-y-3">
             <p className="text-sm text-apagado">No Android, abra no Chrome e toque abaixo. No iPhone, antes adicione a dash à Tela de Início (Safari › Compartilhar › Adicionar à Tela de Início) e abra pelo ícone.</p>
