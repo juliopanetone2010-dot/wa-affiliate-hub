@@ -18,7 +18,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     const v = Math.round(((agora - antes) / antes) * 100)
     return { texto: `${v > 0 ? '+' : ''}${v}% ${COMPARA[periodo] || ''}`, bom: v === 0 ? null : (v > 0) === maiorMelhor }
   }
-  const [r, s, rk, cx, ro] = await Promise.all([painelSeguro(`resumo?periodo=${periodo}${grupo ? `&grupo=${encodeURIComponent(grupo)}` : ''}`), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8')])
+  const [r, s, rk, cx, ro, rd] = await Promise.all([painelSeguro(`resumo?periodo=${periodo}${grupo ? `&grupo=${encodeURIComponent(grupo)}` : ''}`), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8'), painelSeguro(`roi-dia?periodo=${periodo}`)])
   const d = r.dados
   // custo por entrada dos últimos 7 dias fechados (sem hoje, que ainda não fechou)
   const dias7 = (ro.dados?.serie || []).slice(0, -1)
@@ -27,6 +27,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const custoEntrada = gasto7 && ent7 ? gasto7 / ent7 : null
   const sugestoes = (rk.dados?.sugestoes || []).slice(0, 5)
   const evasaoHoje = d && d.entradas_hoje ? Math.round((100 * d.saidas_hoje) / d.entradas_hoje) : null
+  const v = rd.dados // comissão do período (ML, API do painel)
 
   // Central de alertas: só o que pede ação
   const alertas: Alerta[] = []
@@ -72,19 +73,51 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       )}
       {d && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1fr_1fr]">
+            <div className="flex flex-col justify-between gap-4 rounded-[26px] bg-noite p-6 text-white shadow-cartao sm:col-span-2 xl:col-span-1 xl:row-span-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] text-slate-400">Comissão {P}{grupo ? ' · todos os grupos' : ''}</span>
+                <span className="rounded-full bg-lima px-2.5 py-1 text-[11px] font-bold text-noite">ML · API</span>
+              </div>
+              <div>
+                <div className="num numero whitespace-nowrap text-[clamp(34px,3.4vw,50px)] leading-none">{v ? brl(v.comissao) : '—'}</div>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  <span className="text-lima">● diretas {brl(v?.por_tipo?.DIRECT || 0)}</span>
+                  <span className="text-sky-300">● indiretas {brl(v?.por_tipo?.INDIRECT || 0)}</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-xs">
+                <div><div className="text-slate-400">vendas</div><div className="numero text-lg">{v ? num(v.vendas.length) : '—'}</div></div>
+                <div><div className="text-slate-400">gasto</div><div className="numero text-lg">{v ? brl(v.gasto) : '—'}</div></div>
+                <div><div className="text-slate-400">EPC</div><div className="numero text-lg">{v?.epc != null ? brl(v.epc) : '—'}</div></div>
+              </div>
+            </div>
             <Stat rotulo={grupo ? 'Membros do grupo' : 'Pessoas nos grupos'} valor={num(d.membros_unicos ?? d.membros_total)} icone="pessoas"
-              detalhe={<span>{grupo ? (d.grupos[0]?.nome || '') : d.membros_unicos != null ? `sem contar admins e quem está em 2 grupos · ${num(d.membros_total)} somando` : `${d.grupos.length} grupos ativos`}</span>} />
+              detalhe={<span>{grupo ? (d.grupos[0]?.nome || '') : d.membros_unicos != null ? `sem admins e repetidos · ${num(d.membros_total)} somando` : `${d.grupos.length} grupos ativos`}</span>} />
             <Stat rotulo={`Ofertas postadas ${P}`} valor={num(d.posts_hoje)} icone="envio" tom="indigo"
               serie={d.posts_por_dia.map((x: any) => x.posts)}
               delta={delta(d.posts_hoje, d.ontem_ate_agora?.posts)} detalhe={<span>{d.posts_ultima_hora} na última hora</span>} />
-            <Stat rotulo={`Entradas ${P}`} valor={num(d.entradas_hoje)} icone="entrada"
-              delta={delta(d.entradas_hoje, d.ontem_ate_agora?.entradas)} detalhe={<span>{d.entradas_anuncio_hoje} vieram de anúncio</span>} />
-            <Stat rotulo={`Saídas ${P}`} valor={num(d.saidas_hoje)} icone="saida" tom="rosa"
-              delta={delta(d.saidas_hoje, d.ontem_ate_agora?.saidas, false)}
-              detalhe={<span>evasão {evasaoHoje == null ? '—' : `${evasaoHoje}%`} das entradas</span>} />
+            <div className="flex flex-col justify-between rounded-[26px] bg-lima p-5 text-noite shadow-cartao">
+              <div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-lima-escuro">ROI {P}</span><span className="h-2 w-2 rounded-full bg-noite" /></div>
+              <div className="num numero mt-3 whitespace-nowrap text-[clamp(28px,2.6vw,38px)] leading-none">{v?.roi_pct == null ? '—' : `${Math.round(v.roi_pct)}%`}</div>
+              <div className="mt-3 text-xs text-lima-escuro">lucro {v ? brl(v.lucro) : '—'} · (comissão − gasto) ÷ gasto</div>
+            </div>
+            <div className="cartao p-5 sm:col-span-2">
+              <div className="flex items-center justify-between"><span className="text-[13px] font-medium text-apagado">Entradas e saídas {P}</span><span className="text-xs text-apagado">{d.entradas_anuncio_hoje} entradas vieram de anúncio</span></div>
+              <div className="mt-3 flex items-end gap-3">
+                <span className="num numero text-[34px] leading-none text-esmeralda-escuro">+{num(d.entradas_hoje)}</span>
+                <span className="num numero text-[26px] leading-none text-rose-600">−{num(d.saidas_hoje)}</span>
+                <span className="ml-auto text-xs text-apagado">evasão {evasaoHoje == null ? '—' : `${evasaoHoje}%`}</span>
+              </div>
+              <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-rose-100">
+                <div className="h-2.5 rounded-full bg-noite" style={{ width: `${d.entradas_hoje + d.saidas_hoje ? (100 * d.entradas_hoje) / (d.entradas_hoje + d.saidas_hoje) : 50}%` }} />
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                {delta(d.entradas_hoje, d.ontem_ate_agora?.entradas) && <span className="pilula bg-fundo text-apagado">entradas {delta(d.entradas_hoje, d.ontem_ate_agora?.entradas)!.texto}</span>}
+              </div>
+            </div>
             <StatEscuro rotulo="Custo por entrada (7 dias)" valor={custoEntrada == null ? '—' : brl(custoEntrada)}
-              detalhe={<span>{brl(gasto7)} em anúncio ÷ {ent7} entradas · meta abaixo de R$ 1,00{grupo ? ' · todos os grupos' : ''}</span>} />
+              detalhe={<span>{brl(gasto7)} ÷ {ent7} entradas · meta abaixo de R$ 1,00</span>} />
           </div>
 
           <Secao className="mt-6 scroll-mt-6" id="alertas" titulo={`Alertas (${nAlertas})`} sub="O que precisa de você agora">
