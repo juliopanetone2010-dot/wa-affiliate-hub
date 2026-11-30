@@ -289,7 +289,32 @@ def acoes():
                 pass
     except FileNotFoundError:
         pass
+    # estado gravado pelo painel_executor.py (um arquivo por funil)
+    estados = {}
+    for nome in sorted(os.listdir(MEU)) if os.path.isdir(MEU) else []:
+        if nome.startswith('acoes-estado') and nome.endswith('.json'):
+            for aid, st in (ler_json(os.path.join(MEU, nome), {}) or {}).items():
+                estados.setdefault(aid, []).append(st)
+    for a in out:
+        sts = estados.get(a['id'])
+        if sts:
+            sts.sort(key=lambda s: s.get('quando', ''))
+            a['status'] = sts[-1]['status']
+            a['detalhe'] = ' · '.join(s['detalhe'] for s in sts if s.get('detalhe'))
+            a['feito_em'] = sts[-1].get('quando')
     return out
+
+
+def prioridade():
+    out = []
+    for nome in ('prioridade.json', 'prioridade-acai.json'):
+        for i in (ler_json(os.path.join(MEU, nome), {}) or {}).get('itens', []):
+            out.append({'nome': i.get('nome'), 'tipo': i.get('tipo'), 'funil': i.get('funil'), 'desde': ts_brt(i.get('ts', 0))})
+    return out
+
+
+def ritmo():
+    return ler_json(os.path.join(MEU, 'ritmo.json'), {}) or {}
 
 
 # ---------------------------------------------------------------- agregações
@@ -742,8 +767,11 @@ def post_acao(corpo):
     acao = corpo.get('acao')
     if acao not in ACOES_VALIDAS:
         return 400, {'erro': 'ação desconhecida'}
+    campos = ('chave', 'nome', 'link', 'url', 'por', 'funil', 'origem', 'loja', 'mlb', 'asin', 'cupom')
+    itens = [{k: i.get(k) for k in campos if i.get(k) not in (None, '')} for i in corpo.get('itens', [])[:50] if isinstance(i, dict)]
+    grupos_ok = {g['id'] for g in grupos_nossos()}
     reg = {'id': f'{int(agora() * 1000)}', 'quando': ts_brt(agora()), 'acao': acao,
-           'itens': corpo.get('itens', [])[:50], 'grupos': corpo.get('grupos', [])[:20],
+           'itens': itens, 'grupos': [g for g in corpo.get('grupos', [])[:20] if g in grupos_ok],
            'nota': str(corpo.get('nota', ''))[:300], 'status': 'pendente'}
     os.makedirs(MEU, exist_ok=True)
     with open(f'{MEU}/acoes.jsonl', 'a', encoding='utf-8') as f:
@@ -800,7 +828,8 @@ ROTAS_GET = {
     '/concorrentes': concorrentes, '/em-alta': lambda q: {'itens': em_alta(float(q.get('horas', 6)), int(q.get('minimo', 2)), q.get('funil'))[:80]},
     '/ranking': ranking, '/anuncios': lambda q: anuncios(), '/roi': roi, '/config': lambda q: config(),
     '/membros': lambda q: {'series': serie_membros(int(q.get('dias', 7))), 'grupos': grupos_nossos()},
-    '/log': log, '/acoes': lambda q: {'itens': acoes()[-200:][::-1]}, '/favoritos': lambda q: favoritos(),
+    '/log': log, '/favoritos': lambda q: favoritos(),
+    '/acoes': lambda q: {'itens': acoes()[-200:][::-1], 'prioridade': prioridade(), 'ritmo': ritmo()},
 }
 ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto}
 

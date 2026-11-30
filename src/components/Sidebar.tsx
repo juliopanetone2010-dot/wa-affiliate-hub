@@ -62,7 +62,7 @@ export default function Sidebar() {
         <div className="m-3 rounded-2xl bg-tinta p-4 text-white">
           <div className="text-[13px] font-semibold">Tag Amazon dos grupos</div>
           <div className="mt-1 font-mono text-xs text-emerald-300">conferidosgrupo-20</div>
-          <div className="mt-2 text-[11px] leading-relaxed text-slate-400">Dados lidos do VPS a cada abertura. A dash não muda os robôs sozinha.</div>
+          <div className="mt-2 text-[11px] leading-relaxed text-slate-400">Dados lidos do VPS a cada abertura. Os botões rodam no VPS em até 1 minuto.</div>
         </div>
       </aside>
       <nav className="sticky top-0 z-30 flex gap-1 overflow-x-auto border-b border-borda bg-white px-3 py-2 lg:hidden">

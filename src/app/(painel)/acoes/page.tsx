@@ -6,33 +6,50 @@ const NOME: Record<string, string> = {
   inicio_fila: 'Pro início da fila', clonar: 'Clonar p/ grupos', mudar_grupo: 'Mudar grupo', excluir: 'Excluir',
   status_grupos: 'Status dos grupos', buscar_fotos: 'Buscar fotos',
 }
+const COR: Record<string, string> = {
+  feito: 'bg-esmeralda-fundo text-esmeralda-escuro', 'na fila': 'bg-indigo-50 text-indigo-700', parcial: 'bg-amber-50 text-amber-800',
+  pendente: 'bg-slate-100 text-slate-600', recusado: 'bg-rose-50 text-rose-700', vencido: 'bg-slate-100 text-slate-500',
+}
 
 export default async function Acoes() {
   const [a, f] = await Promise.all([painelSeguro('acoes'), painelSeguro('favoritos')])
   const itens = a.dados?.itens || []
+  const prio = a.dados?.prioridade || []
+  const ritmo = Object.entries(a.dados?.ritmo || {})
   const favs = Object.entries(f.dados?.itens || {})
   return (
     <>
-      <Cabecalho titulo="Ações pedidas" sub="Tudo o que foi pedido pelos botões da dash (/root/painel-dash/acoes.jsonl)" />
+      <Cabecalho titulo="Ações" sub="O que foi pedido pelos botões e o que o VPS fez com cada pedido (roda a cada minuto)" />
       <Aviso erro={a.erro} />
-      <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        Os pedidos ficam gravados no VPS, mas os robôs ainda não leem esse arquivo: a dash não mexe nos robôs sem o seu OK.
-        Para ligar, peça ao Claude para fazer o robô (robo_ofertas.py e espelho) ler <code>/root/painel-dash/acoes.jsonl</code>.
+      <div className="mb-6 grid gap-4 md:grid-cols-3">
+        <div className="cartao p-4 text-xs leading-relaxed text-apagado md:col-span-2">
+          <div className="mb-1 text-sm font-semibold text-tinta">Como cada botão funciona</div>
+          <b className="text-tinta">Postar agora</b>: da fila ou das sugestões, o espelho reconfere o preço na loja e posta na hora; oferta já postada é repetida com o mesmo card se o preço foi visto hoje há até 6 h.{' '}
+          <b className="text-tinta">Enviar p/ fila</b> e <b className="text-tinta">Pro início</b>: entra na fila do painel e sai no próximo intervalo do espelho (pro início fura a fila).{' '}
+          <b className="text-tinta">Turbo</b>: intervalo do espelho 30% menor; <b className="text-tinta">Desacelerar</b> volta ao normal (ou 30% mais lento).{' '}
+          <b className="text-tinta">Clonar</b>: repete a oferta já postada nos grupos escolhidos. <b className="text-tinta">Excluir</b>: tira da fila do espelho.
+        </div>
+        <div className="cartao p-4 text-sm">
+          <div className="rotulo">Ritmo do espelho</div>
+          {ritmo.length ? ritmo.map(([arq, x]: [string, any]) => (
+            <div key={arq} className="mt-2 flex justify-between"><span>{arq.includes('acai') ? 'Mercado' : 'Casa'}</span><span className="pilula bg-fundo text-tinta">{x.modo} · normal {x.base} min</span></div>
+          )) : <div className="mt-2 text-xs text-apagado">Normal (turbo nunca usado)</div>}
+          {prio.length > 0 && <div className="mt-3 text-xs text-apagado">{prio.length} item(ns) esperando na fila do painel</div>}
+        </div>
       </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
         <Secao titulo="Pedidos" sub={`${itens.length} mais recentes`}>
           {itens.length ? (
             <div className="-mx-5 overflow-x-auto">
               <table className="tabela">
-                <thead><tr><th>Quando</th><th>Ação</th><th>Itens</th><th>Grupos</th><th>Status</th></tr></thead>
+                <thead><tr><th>Quando</th><th>Ação</th><th>Status</th><th>Resultado</th></tr></thead>
                 <tbody>
                   {itens.map((x: any) => (
                     <tr key={x.id}>
                       <td className="num whitespace-nowrap text-xs text-apagado">{x.quando}</td>
-                      <td className="font-medium">{NOME[x.acao] || x.acao}</td>
-                      <td className="max-w-[420px] text-xs">{x.itens.map((i: any) => i.nome).join(' · ') || '—'}</td>
-                      <td className="text-xs">{x.grupos.length || '—'}</td>
-                      <td><span className="pilula bg-amber-50 text-amber-800">{x.status}</span></td>
+                      <td className="whitespace-nowrap font-medium">{NOME[x.acao] || x.acao}{x.grupos?.length ? <span className="text-xs text-apagado"> · {x.grupos.length} grupo(s)</span> : null}</td>
+                      <td><span className={`pilula ${COR[x.status] || COR.pendente}`}>{x.status}</span></td>
+                      <td className="max-w-[560px] text-xs">{x.detalhe || x.itens.map((i: any) => i.nome).join(' · ') || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -40,13 +57,22 @@ export default async function Acoes() {
             </div>
           ) : <Vazio texto="Nenhum pedido ainda." />}
         </Secao>
-        <Secao titulo="Favoritos" sub="Produtos marcados com estrela">
-          {favs.length ? (
-            <ul className="divide-y divide-borda text-[13px]">
-              {favs.map(([k, v]: [string, any]) => <li key={k} className="py-2"><div className="truncate font-medium">{v.nome || k}</div><div className="text-[11px] text-apagado">{k} · {v.quando}</div></li>)}
-            </ul>
-          ) : <Vazio texto="Nenhum favorito." />}
-        </Secao>
+        <div className="space-y-6">
+          {prio.length > 0 && (
+            <Secao titulo="Fila do painel" sub="Sai um por intervalo do espelho">
+              <ul className="divide-y divide-borda text-[13px]">
+                {prio.map((p: any, k: number) => <li key={k} className="py-2"><div className="truncate font-medium">{k + 1}. {p.nome}</div><div className="text-[11px] text-apagado">{p.tipo === 'fila' ? 'da fila do espelho' : 'repetição'} · desde {p.desde.slice(11)}</div></li>)}
+              </ul>
+            </Secao>
+          )}
+          <Secao titulo="Favoritos" sub="Produtos marcados com estrela">
+            {favs.length ? (
+              <ul className="divide-y divide-borda text-[13px]">
+                {favs.map(([k, v]: [string, any]) => <li key={k} className="py-2"><div className="truncate font-medium">{v.nome || k}</div><div className="text-[11px] text-apagado">{k} · {v.quando}</div></li>)}
+              </ul>
+            ) : <Vazio texto="Nenhum favorito." />}
+          </Secao>
+        </div>
       </div>
     </>
   )

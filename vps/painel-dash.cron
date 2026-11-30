@@ -1,0 +1,5 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# 30/11 Julio ("Sim, ligar"): executa os botões da dash (pedidos em /root/painel-dash/acoes.jsonl)
+* * * * * root python3 /root/painel-dash/painel_executor.py >/dev/null 2>>/root/waha/grupos.log
+* * * * * root python3 /root/painel-dash/painel_executor.py --funil acai >/dev/null 2>>/root/waha/grupos.log

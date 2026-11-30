@@ -5,7 +5,7 @@ import Icone from './Icone'
 export type ItemOferta = {
   chave: string; nome: string; foto?: string; loja?: string; por?: number | null; de?: number | null
   desconto?: number | null; cupom?: string; link?: string; url?: string; data?: string; funil?: string
-  origem?: string; grupos?: string[]; favorito?: boolean; nicho?: string; extra?: string
+  origem?: string; grupos?: string[]; favorito?: boolean; nicho?: string; extra?: string; mlb?: string; asin?: string
 }
 type Grupo = { id: string; nome: string }
 
@@ -40,7 +40,10 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
     try {
       await enviar('acao', {
         acao: nome,
-        itens: escolhidos.map((i) => ({ chave: i.chave, nome: i.nome, link: i.link || i.url, por: i.por, funil: i.funil })),
+        itens: escolhidos.map((i) => ({
+          chave: i.chave, nome: i.nome, link: i.link, url: i.url, por: i.por, funil: i.funil, origem: modo,
+          loja: i.loja, mlb: i.mlb, asin: i.asin, cupom: i.cupom,
+        })),
         ...extra,
       })
       if (nome === 'turbo') setTurbo(true)
@@ -135,7 +138,7 @@ export default function ListaOfertas({ itens, grupos, modo = 'postadas' }: { ite
             <span className="text-xs text-slate-400">{sel.size} selecionadas</span>
           </div>
           <p className="mb-3 text-[11px] leading-relaxed text-slate-400">
-            {modo === 'sugestao' ? 'Mande as sugestões para a fila do robô.' : 'Os pedidos ficam registrados para o robô executar.'}
+            {modo === 'sugestao' ? 'Mande as sugestões para a fila do robô.' : 'O VPS executa em até 1 minuto, com o preço conferido. Resultado em Ações.'}
           </p>
           <div className="grid grid-cols-2 gap-2 [&_.botao-sec]:border-slate-700 [&_.botao-sec]:bg-slate-800/60 [&_.botao-sec]:text-slate-100 [&_.botao-sec:hover]:border-esmeralda [&_.botao-sec:hover]:text-white">
             <B nome="enviar_fila" icone="envio" cls="botao bg-indigo-500 text-white hover:bg-indigo-600">Enviar p/ fila</B>
