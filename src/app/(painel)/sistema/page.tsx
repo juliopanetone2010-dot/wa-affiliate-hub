@@ -8,7 +8,7 @@ export default async function Sistema({ searchParams }: { searchParams: Promise<
   const [s, c, l] = await Promise.all([painelSeguro('saude'), painelSeguro('config'), painelSeguro(`log?n=250&filtro=${encodeURIComponent(filtro)}`)])
   return (
     <>
-      <Cabecalho titulo="Saúde e log" sub="Arquivos dos robôs, sessões do WhatsApp, regras e as últimas linhas do grupos.log" />
+      <Cabecalho ajuda="Saúde técnica: há quantos minutos cada arquivo dos robôs foi gravado (parado há muito tempo = robô travado), as regras de cada robô e o log ao vivo do servidor, com filtro." titulo="Saúde e log" sub="Arquivos dos robôs, sessões do WhatsApp, regras e as últimas linhas do grupos.log" />
       <Aviso erro={s.erro} />
       <div className="grid gap-6 xl:grid-cols-3">
         <Secao titulo="Arquivos" sub="Minutos desde a última gravação">

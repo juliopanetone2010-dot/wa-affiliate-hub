@@ -14,7 +14,7 @@ export default async function Anuncios() {
 
   return (
     <>
-      <Cabecalho titulo="Anúncios e entradas" sub="Quem entrou por qual anúncio (utm_content) e quanto ficou no grupo" />
+      <Cabecalho ajuda="De onde vem a gente que entra: cada entrada ligada a um clique de anúncio (utm_content). Retenção = quantos ainda estão no grupo depois de 1 e 7 dias. Anúncio com muita entrada e retenção baixa traz gente que sai rápido." titulo="Anúncios e entradas" sub="Quem entrou por qual anúncio (utm_content) e quanto ficou no grupo" />
       <Aviso erro={a.erro} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Secao titulo="Membros por grupo" sub="Últimos 7 dias, leitura a cada poucos minutos">

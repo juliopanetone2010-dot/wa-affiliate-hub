@@ -18,7 +18,11 @@ export const MENU = [
     { href: '/anuncios', nome: 'Anúncios e entradas', curto: 'Anúncios', icone: 'anuncio' },
     { href: '/roi', nome: 'ROI e comissões', curto: 'ROI', icone: 'dinheiro' },
   ] },
-  { titulo: 'Sistema', itens: [{ href: '/sistema', nome: 'Saúde e log', curto: 'Sistema', icone: 'sistema' }] },
+  { titulo: 'Sistema', itens: [
+    { href: '/numeros', nome: 'Números WhatsApp', curto: 'Números', icone: 'pessoas' },
+    { href: '/conexoes', nome: 'Conexões', curto: 'Conexões', icone: 'link' },
+    { href: '/sistema', nome: 'Saúde e log', curto: 'Sistema', icone: 'sistema' },
+  ] },
 ]
 
 function ativo(p: string, href: string) {

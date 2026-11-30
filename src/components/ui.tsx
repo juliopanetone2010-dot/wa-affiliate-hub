@@ -1,21 +1,71 @@
 import Icone from './Icone'
 import { COR_FUNIL, NOME_FUNIL } from '@/lib/formato'
 
-export function Cabecalho({ titulo, sub, children }: { titulo: string; sub?: string; children?: React.ReactNode }) {
+export function Cabecalho({ titulo, sub, children, ajuda }: { titulo: string; sub?: string; children?: React.ReactNode; ajuda?: string }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-[26px] font-bold tracking-tight">{titulo}</h1>
-        {sub && <p className="mt-1 text-sm text-apagado">{sub}</p>}
+    <header className="mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[26px] font-bold tracking-tight">{titulo}</h1>
+          {sub && <p className="mt-1 text-sm text-apagado">{sub}</p>}
+        </div>
+        {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {ajuda && (
+        <details className="group mt-4 rounded-2xl border border-borda bg-white/70 px-4 py-3 text-[13px] leading-relaxed text-apagado">
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold text-tinta">
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-esmeralda-fundo text-[11px] font-bold text-esmeralda-escuro">?</span>
+            O que tem nesta tela
+            <span className="ml-auto text-xs font-normal text-apagado group-open:hidden">abrir</span>
+          </summary>
+          <p className="mt-2">{ajuda}</p>
+        </details>
+      )}
     </header>
   )
 }
 
-export function Stat({ rotulo, valor, icone, detalhe, tom = 'esmeralda', delta }: {
+export type Alerta = { tom: 'perigo' | 'atencao' | 'ok'; titulo: string; texto: string; link?: string }
+
+export function Alertas({ itens }: { itens: Alerta[] }) {
+  const cor = { perigo: 'bg-rose-50', atencao: 'bg-amber-50', ok: 'bg-esmeralda-fundo' }
+  const ponto = { perigo: 'bg-rose-600', atencao: 'bg-amber-500', ok: 'bg-esmeralda' }
+  return (
+    <ul className="space-y-2">
+      {itens.map((a, i) => (
+        <li key={i} className={`flex gap-3 rounded-xl p-3 text-[13px] ${cor[a.tom]}`}>
+          <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${ponto[a.tom]}`} />
+          <div><b>{a.titulo}</b> {a.texto} {a.link && <a href={a.link} className="font-semibold text-esmeralda-escuro hover:underline">Resolver</a>}</div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Sparkline({ valores, cor }: { valores: number[]; cor: string }) {
+  if (valores.length < 2) return null
+  const max = Math.max(...valores, 1), min = Math.min(...valores, 0)
+  const pts = valores.map((v, i) => `${(i / (valores.length - 1)) * 120},${26 - ((v - min) / Math.max(1, max - min)) * 24}`).join(' ')
+  return (
+    <svg aria-hidden="true" viewBox="0 0 120 28" preserveAspectRatio="none" className="mt-3 h-7 w-full">
+      <polyline fill="none" stroke={cor} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" points={pts} />
+    </svg>
+  )
+}
+
+export function StatEscuro({ rotulo, valor, detalhe }: { rotulo: string; valor: React.ReactNode; detalhe: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl bg-tinta p-5 text-white shadow-cartao">
+      <span className="text-[13px] font-medium text-slate-400">{rotulo}</span>
+      <div className="num mt-3 text-[28px] font-bold leading-none tracking-tight">{valor}</div>
+      <div className="mt-3 text-xs text-slate-400">{detalhe}</div>
+    </div>
+  )
+}
+
+export function Stat({ rotulo, valor, icone, detalhe, tom = 'esmeralda', delta, serie }: {
   rotulo: string; valor: React.ReactNode; icone: string; detalhe?: React.ReactNode
-  tom?: 'esmeralda' | 'indigo' | 'ambar' | 'rosa'; delta?: { texto: string; bom: boolean | null }
+  tom?: 'esmeralda' | 'indigo' | 'ambar' | 'rosa'; delta?: { texto: string; bom: boolean | null }; serie?: number[]
 }) {
   const cores = {
     esmeralda: 'bg-esmeralda-fundo text-esmeralda-escuro',
@@ -30,7 +80,8 @@ export function Stat({ rotulo, valor, icone, detalhe, tom = 'esmeralda', delta }
         <span className={`grid h-9 w-9 place-items-center rounded-xl ${cores}`}><Icone nome={icone} className="h-[18px] w-[18px]" /></span>
       </div>
       <div className="num mt-3 text-[28px] font-bold leading-none tracking-tight">{valor}</div>
-      <div className="mt-2.5 flex items-center gap-2 text-xs text-apagado">
+      {serie && <Sparkline valores={serie} cor={{ esmeralda: '#0f9f73', indigo: '#4f5bd5', ambar: '#d4891c', rosa: '#be4b8f' }[tom]} />}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-apagado">
         {delta && (
           <span className={`pilula ${delta.bom === null ? 'bg-slate-100 text-slate-600' : delta.bom ? 'bg-esmeralda-fundo text-esmeralda-escuro' : 'bg-rose-50 text-rose-600'}`}>{delta.texto}</span>
         )}

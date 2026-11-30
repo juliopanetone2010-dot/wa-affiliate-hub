@@ -1,5 +1,4 @@
 import { painelSeguro } from '@/lib/painel'
-import { fetchMetaInsights } from '@/lib/meta-ads'
 import { Aviso, Cabecalho, Secao, Stat } from '@/components/ui'
 import { Barras } from '@/components/graficos'
 import ImportarComissoes from '@/components/ImportarComissoes'
@@ -9,20 +8,9 @@ import { brl, diaHoje } from '@/lib/formato'
 export default async function Roi() {
   const { dados, erro } = await painelSeguro('roi?dias=30')
   const serie: any[] = dados?.serie || []
-  let meta: Record<string, number> = {}
-  let erroMeta: string | null = null
-  if (process.env.META_ACCESS_TOKEN && process.env.META_AD_ACCOUNT_ID && serie.length) {
-    try {
-      const ins = await fetchMetaInsights({ since: serie[0].dia, until: serie[serie.length - 1].dia })
-      meta = Object.fromEntries(ins.map((x) => [x.date, x.spend]))
-    } catch (e) {
-      erroMeta = e instanceof Error ? e.message.slice(0, 160) : 'falha no Meta'
-    }
-  }
-  const temMeta = Object.keys(meta).length > 0
-  const linhas = serie.map((s) => ({
-    ...s, dia: s.dia.slice(5), gasto: temMeta ? meta[s.dia] || 0 : s.gasto_manual,
-  }))
+  const temMeta = dados?.fonte_gasto === 'meta'
+  const erroMeta: string | null = dados?.erro_meta && !String(dados.erro_meta).includes('NoneType') ? dados.erro_meta : null
+  const linhas = serie.map((s) => ({ ...s, dia: s.dia.slice(5), gasto: s.gasto ?? s.gasto_manual }))
   const tot = linhas.reduce((a, l) => ({
     gasto: a.gasto + l.gasto, ml: a.ml + l.comissao_ml, amz: a.amz + l.comissao_amazon, ent: a.ent + l.entradas,
   }), { gasto: 0, ml: 0, amz: 0, ent: 0 })
@@ -32,7 +20,7 @@ export default async function Roi() {
 
   return (
     <>
-      <Cabecalho titulo="ROI e comissões" sub="Últimos 30 dias: gasto no Meta Ads contra comissão do Mercado Livre e da Amazon" />
+      <Cabecalho ajuda="Quanto se gasta em anúncio contra quanto volta de comissão. Gasto: Meta Ads pela API (conecte em Conexões) ou lançado à mão. Comissão: ML e Amazon não têm API de ganhos, então importe o CSV dos painéis aqui. ROI = (comissão − gasto) ÷ gasto." titulo="ROI e comissões" sub="Últimos 30 dias: gasto no Meta Ads contra comissão do Mercado Livre e da Amazon" />
       <Aviso erro={erro} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat rotulo="Gasto em anúncios" valor={brl(tot.gasto)} icone="anuncio" tom="rosa"
@@ -54,7 +42,7 @@ export default async function Roi() {
               { chave: 'comissao_amazon', nome: 'Amazon', cor: '#4f5bd5' },
             ]} />
           </Secao>
-          <Secao titulo="Gasto em anúncios por dia" sub={temMeta ? 'Meta Ads, conta inteira' : 'Sem META_ACCESS_TOKEN: usando o gasto lançado à mão'}>
+          <Secao titulo="Gasto em anúncios por dia" sub={temMeta ? 'Meta Ads, conta inteira' : 'Meta não conectado: usando o gasto lançado à mão (conecte em Conexões)'}>
             <Barras moeda dados={linhas} x="dia" altura={150} series={[{ chave: 'gasto', nome: 'Gasto', cor: '#be4b8f' }]} />
           </Secao>
         </div>

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { painelSeguro } from '@/lib/painel'
-import { Aviso, Cabecalho, Funil, Secao, Stat, Vazio } from '@/components/ui'
+import { Alertas, Aviso, Cabecalho, Funil, Secao, Stat, StatEscuro, Vazio, type Alerta } from '@/components/ui'
 import { Barras } from '@/components/graficos'
 import Icone from '@/components/Icone'
 import { brl, num, pct } from '@/lib/formato'
@@ -12,33 +12,62 @@ function delta(hoje: number, ontem: number | undefined, maiorMelhor = true) {
 }
 
 export default async function VisaoGeral() {
-  const [r, s, rk] = await Promise.all([painelSeguro('resumo'), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6')])
+  const [r, s, rk, cx, ro] = await Promise.all([painelSeguro('resumo'), painelSeguro('saude'), painelSeguro('ranking?dias=7&horas=6'), painelSeguro('conexoes'), painelSeguro('roi?dias=8')])
   const d = r.dados
+  // custo por entrada dos últimos 7 dias fechados (sem hoje, que ainda não fechou)
+  const dias7 = (ro.dados?.serie || []).slice(0, -1)
+  const gasto7 = dias7.reduce((a: number, x: any) => a + (x.gasto || 0), 0)
+  const ent7 = dias7.reduce((a: number, x: any) => a + (x.entradas || 0), 0)
+  const custoEntrada = gasto7 && ent7 ? gasto7 / ent7 : null
   const sugestoes = (rk.dados?.sugestoes || []).slice(0, 5)
   const evasaoHoje = d && d.entradas_hoje ? Math.round((100 * d.saidas_hoje) / d.entradas_hoje) : null
 
+  // Central de alertas: só o que pede ação
+  const alertas: Alerta[] = []
+  for (const x of s.dados?.sessoes || [])
+    if (x.status !== 'WORKING') alertas.push({ tom: 'perigo', titulo: `Número ${x.nome} fora do ar (${x.status}).`, texto: 'Reconecte pelo QR.', link: '/numeros' })
+  for (const g of d?.grupos || [])
+    if (g.evasao_7d_pct != null && g.evasao_7d_pct >= 80) alertas.push({ tom: 'perigo', titulo: `${g.nome}: evasão de ${pct(g.evasao_7d_pct)} em 7 dias.`, texto: 'Sai quase tanta gente quanto entra; olhe o ritmo e o anúncio.', link: '/anuncios' })
+  const c = cx.dados
+  if (c) {
+    const pc = c.posts_hoje ? Math.round((100 * c.curtos_hoje) / c.posts_hoje) : 100
+    if (!c.ml.conectado) alertas.push({ tom: 'atencao', titulo: `Só ${pc}% dos posts de hoje com link curto.`, texto: 'Conecte o Mercado Livre para o servidor gerar o meli.la.', link: '/conexoes' })
+    else if (c.ml.ok === false) alertas.push({ tom: 'perigo', titulo: 'Sessão do Mercado Livre recusada.', texto: c.so_curto ? 'Ofertas do ML estão paradas até reconectar.' : 'Ofertas saindo com link longo.', link: '/conexoes' })
+    if (!c.meta.conectado) alertas.push({ tom: 'atencao', titulo: 'Meta Ads não conectado.', texto: 'O ROI usa gasto lançado à mão.', link: '/conexoes' })
+  }
+  const pausas: Record<string, string> = { '.amazon-recusou': 'Amazon recusou a última conferência (pausa de 45 min).', '.ml-429': 'API do ML limitando o Casa.', '.ml-429-acai': 'API do ML limitando o Mercado.' }
+  for (const [k, v] of Object.entries(s.dados?.pausas || {})) if (v && pausas[k]) alertas.push({ tom: 'atencao', titulo: 'Pausa:', texto: pausas[k] })
+  if (!alertas.length) alertas.push({ tom: 'ok', titulo: 'Tudo certo.', texto: 'Números conectados e robôs postando.' })
+
   return (
     <>
-      <Cabecalho titulo="Visão geral" sub={d ? `Atualizado ${d.agora} (Brasília) direto do VPS` : 'Grupos, posts e entradas'}>
+      <Cabecalho ajuda="Resumo do dia. Cartões: membros somados dos grupos, ofertas postadas hoje (comparando com ontem até a mesma hora), entradas e saídas (pela contagem de membros) e evasão (saídas ÷ entradas). Alertas: o que precisa de você agora. Gráfico: ofertas por hora; buraco longo = robô parado ou fora do horário. Tabela: cada grupo nosso com membros, posts e evasão de 7 dias." titulo="Visão geral" sub={d ? `Atualizado ${d.agora} (Brasília) direto do VPS` : 'Grupos, posts e entradas'}>
         <Link href="/inteligencia" className="botao-pri"><Icone nome="ia" />O que postar agora</Link>
       </Cabecalho>
       <Aviso erro={r.erro} />
       {d && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <Stat rotulo="Membros nos grupos" valor={num(d.membros_total)} icone="pessoas"
               detalhe={<span>{d.grupos.length} grupos ativos</span>} />
             <Stat rotulo="Ofertas postadas hoje" valor={num(d.posts_hoje)} icone="envio" tom="indigo"
+              serie={d.posts_por_dia.map((x: any) => x.posts)}
               delta={delta(d.posts_hoje, d.ontem_ate_agora?.posts)} detalhe={<span>{d.posts_ultima_hora} na última hora</span>} />
             <Stat rotulo="Entradas hoje" valor={num(d.entradas_hoje)} icone="entrada"
               delta={delta(d.entradas_hoje, d.ontem_ate_agora?.entradas)} detalhe={<span>{d.entradas_anuncio_hoje} vieram de anúncio</span>} />
             <Stat rotulo="Saídas hoje" valor={num(d.saidas_hoje)} icone="saida" tom="rosa"
               delta={delta(d.saidas_hoje, d.ontem_ate_agora?.saidas, false)}
               detalhe={<span>evasão {evasaoHoje == null ? '—' : `${evasaoHoje}%`} das entradas</span>} />
+            <StatEscuro rotulo="Custo por entrada (7 dias)" valor={custoEntrada == null ? '—' : brl(custoEntrada)}
+              detalhe={<span>{brl(gasto7)} em anúncio ÷ {ent7} entradas · meta abaixo de R$ 1,00</span>} />
           </div>
 
+          <Secao className="mt-6" titulo={`Alertas (${alertas.filter((a) => a.tom !== 'ok').length})`} sub="O que precisa de você agora">
+            <Alertas itens={alertas} />
+          </Secao>
+
           <div className="mt-6 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
-            <Secao titulo="Posts por hora" sub="Últimas 24 horas, por funil">
+            <Secao titulo="Posts por hora" sub="Últimas 24 horas, por funil. Buraco longo = robô parado ou fora do horário">
               <Barras dados={d.posts_por_hora} x="hora" series={[
                 { chave: 'casa', nome: 'Casa', cor: '#0f9f73' },
                 { chave: 'mercado', nome: 'Mercado', cor: '#4f5bd5' },

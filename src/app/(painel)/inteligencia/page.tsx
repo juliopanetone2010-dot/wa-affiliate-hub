@@ -41,7 +41,7 @@ export default async function Inteligencia({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <Cabecalho titulo="O que postar" sub="Cruza o que os concorrentes postam agora, o que já postamos e as comissões importadas">
+      <Cabecalho ajuda="A “IA” da dash. Leitura automática: frases tiradas dos números (nicho em que estamos abaixo dos concorrentes, o que rende mais por post, horário com mais entradas). Sugestões: produtos que 2 ou mais concorrentes postaram nas últimas 6 h e que não saíram nos nossos grupos em 48 h. Ranking: peso de cada nicho nos concorrentes e no nosso, com a comissão importada." titulo="O que postar" sub="Cruza o que os concorrentes postam agora, o que já postamos e as comissões importadas">
         <div className="flex rounded-xl bg-fundo p-1">
           {['1', '7', '30'].map((v) => <Link key={v} href={`/inteligencia?dias=${v}`} className={`aba ${dias === v ? 'aba-ativa' : ''}`}>{v === '1' ? 'Hoje' : `${v} dias`}</Link>)}
         </div>

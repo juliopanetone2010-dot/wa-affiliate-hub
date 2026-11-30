@@ -16,6 +16,8 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -697,10 +699,17 @@ def roi(q):
         d = datetime.fromtimestamp(e['ts'], BRT).strftime('%Y-%m-%d')
         if d in serie:
             serie[d]['entradas'] += 1
-    for v in serie.values():
+    meta, erro_meta = None, None
+    try:
+        meta = meta_gasto(max(dias, 7))
+    except Exception as e:  # noqa: BLE001
+        erro_meta = str(e)[:160]
+    for d, v in serie.items():
         v['comissao_ml'] = round(v['comissao_ml'], 2)
         v['comissao_amazon'] = round(v['comissao_amazon'], 2)
-    return {'serie': list(serie.values()), 'importado': c.get('importado', {})}
+        v['gasto'] = round(meta.get(d, 0.0), 2) if meta is not None else v['gasto_manual']
+    return {'serie': list(serie.values()), 'importado': c.get('importado', {}),
+            'fonte_gasto': 'meta' if meta is not None else 'manual', 'erro_meta': erro_meta}
 
 
 def saude():
@@ -823,6 +832,178 @@ def post_gasto(corpo):
     return 200, {'ok': True}
 
 
+# ---------------------------------------------------------------- conexões (ML, Amazon, Meta) e WhatsApp
+import sys as _sys  # noqa: E402
+_sys.path.insert(0, MEU)
+
+
+def _enc():
+    import importlib
+    import encurtador
+    return importlib.reload(encurtador)
+
+
+def meta_cfg():
+    return ler_json(f'{MEU}/sessoes/meta.json', None)
+
+
+_META_CACHE = {}
+
+
+def meta_gasto(dias=30):
+    """Gasto diário do Meta Ads pela Marketing API (token de System User colado em Conexões). Cache de 30 min."""
+    cfg = meta_cfg()
+    if not cfg:
+        return None
+    if _META_CACHE.get('t', 0) > agora() - 1800 and _META_CACHE.get('dias') == dias:
+        return _META_CACHE['dados']
+    hoje = datetime.now(BRT).date()
+    qs = urllib.parse.urlencode({
+        'fields': 'spend,clicks,impressions', 'time_increment': 1, 'level': 'account',
+        'time_range': json.dumps({'since': str(hoje - timedelta(days=dias - 1)), 'until': str(hoje)}),
+        'access_token': cfg['token']})
+    url = f"https://graph.facebook.com/v23.0/{cfg['conta']}/insights?{qs}"
+    out = {}
+    while url:
+        d = json.load(urllib.request.urlopen(url, timeout=20))
+        for x in d.get('data', []):
+            out[x['date_start']] = float(x.get('spend') or 0)
+        url = (d.get('paging') or {}).get('next')
+    _META_CACHE.update({'t': agora(), 'dias': dias, 'dados': out})
+    return out
+
+
+def waha(metodo, caminho, corpo=None, cru=False):
+    chave = ler_env(f'{WAHA}/.env').get('WAHA_API_KEY', '')
+    req = urllib.request.Request('http://127.0.0.1:3010' + caminho, method=metodo,
+                                 data=json.dumps(corpo).encode() if corpo is not None else None,
+                                 headers={'X-Api-Key': chave, 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        b = r.read()
+        return b if cru else (json.loads(b) if b else {})
+
+
+def sessao_do_robo():
+    try:
+        linhas = [l for l in open(f'{WAHA}/comum.py', encoding='utf-8') if re.match(r"^SESSAO = '", l)]
+        return re.match(r"^SESSAO = '([^']+)'", linhas[-1]).group(1)
+    except Exception:
+        return None
+
+
+def whatsapp():
+    out = []
+    for s in waha('GET', '/api/sessions?all=true'):
+        me = s.get('me') or {}
+        num = (me.get('id') or '').split('@')[0]
+        out.append({'nome': s['name'], 'status': s.get('status'), 'numero': num[:4] + '…' + num[-4:] if num else '',
+                    'final': num[-2:] if num else '', 'pushname': me.get('pushName', '')})
+    return {'sessoes': out, 'robo': sessao_do_robo()}
+
+
+def whatsapp_qr(q):
+    nome = q.get('sessao', '')
+    if not re.fullmatch(r'[a-z0-9_-]{2,30}', nome):
+        return {'erro': 'sessão inválida'}
+    try:
+        png = waha('GET', f'/api/{nome}/auth/qr?format=image', cru=True)
+    except urllib.error.HTTPError as e:
+        return {'erro': f'sem QR agora (HTTP {e.code}); aguarde a sessão pedir o QR'}
+    import base64
+    return {'qr': 'data:image/png;base64,' + base64.b64encode(png).decode()}
+
+
+def post_whatsapp(corpo):
+    """conectar: cria (se não existe) e inicia a sessão, para ler o QR. Nunca mexe numa sessão WORKING.
+    usar_no_robo: troca o número que posta nos grupos (linha SESSAO do comum.py), só para sessão WORKING."""
+    acao, nome = corpo.get('acao'), str(corpo.get('sessao', '')).strip().lower()
+    if not re.fullmatch(r'[a-z0-9_-]{2,30}', nome):
+        return 400, {'erro': 'nome de sessão inválido (letras minúsculas, números, - e _)'}
+    atuais = {s['name']: s for s in waha('GET', '/api/sessions?all=true')}
+    s = atuais.get(nome)
+    if acao == 'conectar':
+        if s and s.get('status') == 'WORKING':
+            return 200, {'ok': True, 'msg': 'já está conectado'}
+        if not s:
+            waha('POST', '/api/sessions', {'name': nome, 'start': True})
+        elif s.get('status') in ('STOPPED', 'FAILED'):
+            waha('POST', f'/api/sessions/{nome}/start', {})
+        log_linha(f'painel: sessão WhatsApp {nome} iniciada pela dash para ler o QR')
+        return 200, {'ok': True, 'msg': 'sessão iniciada: o QR aparece em alguns segundos'}
+    if acao == 'usar_no_robo':
+        if not s or s.get('status') != 'WORKING':
+            return 400, {'erro': 'só dá para usar um número conectado (WORKING)'}
+        caminho = f'{WAHA}/comum.py'
+        txt = open(caminho, encoding='utf-8').read()
+        linhas = txt.split('\n')
+        idx = max(i for i, l in enumerate(linhas) if re.match(r"^SESSAO = '", l))
+        antes = re.match(r"^SESSAO = '([^']+)'", linhas[idx]).group(1)
+        if antes == nome:
+            return 200, {'ok': True, 'msg': 'o robô já posta por esse número'}
+        import shutil
+        shutil.copy(caminho, caminho + f'.antes-painel-{int(agora())}')
+        linhas[idx] = (f"SESSAO = '{nome}'  # {datetime.now(BRT):%d/%m %H:%M} Julio trocou pela dash (antes: '{antes}'). "
+                       + linhas[idx].split('#', 1)[1].strip() if '#' in linhas[idx] else f"SESSAO = '{nome}'")
+        tmp = caminho + '.tmp'
+        open(tmp, 'w', encoding='utf-8').write('\n'.join(linhas))
+        os.replace(tmp, caminho)
+        log_linha(f'painel: robô passou a postar pela sessão {nome} (antes {antes})')
+        return 200, {'ok': True, 'msg': f'o robô passa a postar pelo {nome} na próxima rodada'}
+    return 400, {'erro': 'ação desconhecida'}
+
+
+def log_linha(msg):
+    with open(f'{WAHA}/grupos.log', 'a', encoding='utf-8') as f:
+        f.write(f'{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} {msg}\n')
+
+
+def conexoes():
+    enc = _enc()
+    st = ler_json(enc.STATUS, {})
+    out = {}
+    for loja in ('ml', 'amazon'):
+        s = ler_json(f'{MEU}/sessoes/{loja}.json', None)
+        out[loja] = {'conectado': bool(s), 'desde': (s or {}).get('salvo'), **st.get(loja, {})}
+    m = meta_cfg()
+    out['meta'] = {'conectado': bool(m), 'conta': (m or {}).get('conta'), 'desde': (m or {}).get('salvo'),
+                   'erro': (m or {}).get('erro')}
+    out['so_curto'] = enc.config().get('so_curto', True)
+    # quanto dos posts de hoje saiu com link curto oficial
+    hoje = inicio_do_dia_brt()
+    ps = [p for p in todos_posts() if p['ts'] >= hoje and p['link']]
+    curtos = sum(1 for p in ps if 'meli.la' in p['link'] or 'amzn.to' in p['link'])
+    out['posts_hoje'] = len(ps)
+    out['curtos_hoje'] = curtos
+    return out
+
+
+def post_conexao(corpo):
+    tipo = corpo.get('tipo')
+    if tipo in ('ml', 'amazon'):
+        ok, msg = _enc().salvar_sessao(tipo, str(corpo.get('curl') or ''))
+        return 200, {'ok': ok, 'msg': msg}
+    if tipo == 'meta':
+        token = str(corpo.get('token') or '').strip()
+        conta = str(corpo.get('conta') or '').strip()
+        if not re.fullmatch(r'act_\d{6,}', conta) or len(token) < 30:
+            return 400, {'erro': 'informe a conta como act_123... e o token completo'}
+        cfg = {'token': token, 'conta': conta, 'salvo': ts_brt(agora())}
+        gravar_json(f'{MEU}/sessoes/meta.json', cfg)
+        os.chmod(f'{MEU}/sessoes/meta.json', 0o600)
+        _META_CACHE.clear()
+        try:
+            g = meta_gasto(7)
+            return 200, {'ok': True, 'msg': f'conectado: R$ {sum(g.values()):.2f} gastos nos últimos 7 dias'}
+        except Exception as e:  # noqa: BLE001
+            cfg['erro'] = str(e)[:150]
+            gravar_json(f'{MEU}/sessoes/meta.json', cfg)
+            return 200, {'ok': False, 'msg': f'token salvo, mas a Meta recusou: {str(e)[:150]}'}
+    if tipo == 'so_curto':
+        gravar_json(f'{MEU}/links.json', {'so_curto': bool(corpo.get('valor'))})
+        return 200, {'ok': True}
+    return 400, {'erro': 'tipo desconhecido'}
+
+
 ROTAS_GET = {
     '/saude': lambda q: saude(), '/resumo': lambda q: resumo(), '/posts': lista_posts, '/fila': lambda q: fila(),
     '/concorrentes': concorrentes, '/em-alta': lambda q: {'itens': em_alta(float(q.get('horas', 6)), int(q.get('minimo', 2)), q.get('funil'))[:80]},
@@ -831,7 +1012,9 @@ ROTAS_GET = {
     '/log': log, '/favoritos': lambda q: favoritos(),
     '/acoes': lambda q: {'itens': acoes()[-200:][::-1], 'prioridade': prioridade(), 'ritmo': ritmo()},
 }
-ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto}
+ROTAS_GET.update({'/conexoes': lambda q: conexoes(), '/whatsapp': lambda q: whatsapp(), '/whatsapp-qr': whatsapp_qr})
+ROTAS_POST = {'/acao': post_acao, '/favorito': post_favorito, '/comissoes': post_comissoes, '/gasto': post_gasto,
+              '/conexao': post_conexao, '/whatsapp': post_whatsapp}
 
 
 class H(BaseHTTPRequestHandler):

@@ -19,7 +19,7 @@ export default async function Acoes() {
   const favs = Object.entries(f.dados?.itens || {})
   return (
     <>
-      <Cabecalho titulo="Ações" sub="O que foi pedido pelos botões e o que o VPS fez com cada pedido (roda a cada minuto)" />
+      <Cabecalho ajuda="Tudo o que foi pedido pelos botões e o que o servidor fez com cada pedido, com o motivo quando recusa (preço não bateu, desconto fraco, fora do horário). O executor roda a cada minuto no VPS." titulo="Ações" sub="O que foi pedido pelos botões e o que o VPS fez com cada pedido (roda a cada minuto)" />
       <Aviso erro={a.erro} />
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <div className="cartao p-4 text-xs leading-relaxed text-apagado md:col-span-2">
