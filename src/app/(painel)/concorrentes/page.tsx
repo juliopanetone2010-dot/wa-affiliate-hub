@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { painelSeguro } from '@/lib/painel'
 import { Aviso, Cabecalho, Funil, Secao, Vazio } from '@/components/ui'
 import BarraH from '@/components/BarraH'
-import { brl } from '@/lib/formato'
+import { brl, num } from '@/lib/formato'
+import ChavesEspelho from '@/components/ChavesEspelho'
 
 const SIT: Record<string, string> = {
   espelho: 'bg-esmeralda-fundo text-esmeralda-escuro', ignorado: 'bg-slate-100 text-slate-600', so_leitura: 'bg-slate-100 text-slate-600',
@@ -40,11 +41,13 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
                       {g.nichos.slice(0, 3).map(([n, q]: [string, number]) => <span key={n} className="pilula bg-fundo text-apagado">{n} · {q}</span>)}
                     </div>
                   </div>
+                  <div className="num text-right"><div className="text-lg font-bold">{g.canal ? 'canal' : g.membros ? num(g.membros) : '—'}</div><div className="text-[11px] text-apagado">membros</div></div>
                   <div className="num text-right"><div className="text-lg font-bold">{g.msgs}</div><div className="text-[11px] text-apagado">ofertas · {g.por_hora}/h</div></div>
                   <div className="num text-right"><div className="text-lg font-bold text-esmeralda-escuro">{g.aproveitamento_pct}%</div><div className="text-[11px] text-apagado">aproveitadas</div></div>
                   <div className="text-right text-[11px] text-apagado">última<br />{g.ultima.slice(11)}</div>
                 </summary>
                 <div className="border-t border-borda px-5 py-3">
+                  <div className="mb-3 rounded-xl bg-fundo p-3"><ChavesEspelho grupo={g.grupo} config={g.config || {}} /></div>
                   <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
                     {g.lojas.map(([l, q]: [string, number]) => <span key={l} className="pilula bg-fundo text-apagado">{l} {q}</span>)}
                   </div>
@@ -54,7 +57,13 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
                         <span className="w-11 shrink-0 text-[11px] text-apagado">{o.data.slice(11)}</span>
                         <span className="min-w-0 flex-1 truncate">{o.nome || <i className="text-apagado">sem nome</i>}</span>
                         <span className="num shrink-0 font-semibold">{o.por ? brl(o.por) : ''}</span>
-                        <span className={`pilula shrink-0 ${SIT[o.situacao] || 'bg-fundo text-apagado'}`} title={o.motivo}>{o.situacao === 'so_leitura' ? 'só leitura' : o.situacao}</span>
+                        <span className="flex shrink-0 flex-col items-end gap-0.5">
+                          <span className={`pilula ${SIT[o.situacao] || 'bg-fundo text-apagado'}`}>{o.situacao === 'so_leitura' ? 'só leitura' : o.situacao}</span>
+                          {o.motivo && <span className="max-w-[260px] truncate text-[10px] text-apagado" title={o.motivo}>{o.motivo}</span>}
+                          {o.situacao === 'ignorado' && o.nome && /afiliado/.test(o.motivo || '') && (
+                            <a href={`/garimpo?q=${encodeURIComponent(o.nome.split(' ').slice(0, 5).join(' ').toLowerCase())}`} className="text-[10px] font-semibold text-esmeralda-escuro hover:underline">procurar no ML</a>
+                          )}
+                        </span>
                       </li>
                     ))}
                   </ul>

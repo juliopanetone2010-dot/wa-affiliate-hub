@@ -278,6 +278,32 @@ def ajustar_intervalo(params):
     return True, f"{params.get('funil')}: " + '; '.join(feito)
 
 
+def ajustar_espelho_grupo(params):
+    """Chaves da tela Concorrentes: espelhar (postar), prioridade (ESPELHO_PRIORIDADE_GRUPOS) e passa tudo
+    (ESPELHO_TUDO_GRUPOS) de um grupo concorrente, no funil escolhido."""
+    arq = {'casa': 'robo-config.json', 'mercado': 'robo-config-acai.json'}.get(params.get('funil'))
+    nome, campo, valor = params.get('grupo'), params.get('campo'), bool(params.get('valor'))
+    if not arq or not nome or campo not in ('espelhar', 'prioridade', 'tudo'):
+        return False, 'pedido inválido'
+    caminho = f'{WAHA}/{arq}'
+    c = ler(caminho, None)
+    g = next((x for x in c.get('ESPELHO_GRUPOS') or [] if isinstance(x, dict) and x.get('nome') == nome), None)
+    if not g:
+        return False, f"{nome} não está no espelho do {params.get('funil')}"
+    if campo == 'espelhar':
+        g['postar'] = valor
+    else:
+        chave = 'ESPELHO_PRIORIDADE_GRUPOS' if campo == 'prioridade' else 'ESPELHO_TUDO_GRUPOS'
+        lista = [x for x in (c.get(chave) or []) if x != nome]
+        c[chave] = ([nome] + lista) if valor else lista
+    c['_30_11_PAINEL_ESPELHO'] = f"{agora():%d/%m %H:%M} Julio pela dash: {nome} {campo}={'sim' if valor else 'não'}"
+    tmp = caminho + '.painel.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(c, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, caminho)
+    return True, f"{params.get('funil')}: {nome} · {campo} {'ligado' if valor else 'desligado'}"
+
+
 PILOTO = f'{MEU}/piloto{SUF}.json'
 
 
@@ -502,11 +528,13 @@ def processar():
                 marcar(estado, aid, 'vencido', 'pedido com mais de 6 h')
             continue
         # ações sem item: só o processo do casa
-        if acao in ('turbo', 'desacelerar', 'status_grupos', 'intervalo'):
+        if acao in ('turbo', 'desacelerar', 'status_grupos', 'intervalo', 'espelho_grupo'):
             if FUNIL != 'casa':
                 continue
             if acao == 'intervalo':
                 ok, det = ajustar_intervalo(p.get('params') or {})
+            elif acao == 'espelho_grupo':
+                ok, det = ajustar_espelho_grupo(p.get('params') or {})
             else:
                 ok, det = ajustar_ritmo(acao) if acao != 'status_grupos' else status_grupos()
             marcar(estado, aid, 'feito' if ok else 'recusado', det)

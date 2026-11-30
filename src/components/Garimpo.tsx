@@ -87,8 +87,8 @@ function Piloto({ termos, funilPadrao }: { termos: string[]; funilPadrao: string
   )
 }
 
-export default function Garimpo({ grupos, ultimo }: { grupos: Grupo[]; ultimo: any }) {
-  const [termos, setTermos] = useState<string[]>(['ar condicionado split inverter', 'smart tv', 'geladeira frost free'])
+export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; ultimo: any; inicial?: string[] }) {
+  const [termos, setTermos] = useState<string[]>(inicial || ['ar condicionado split inverter', 'smart tv', 'geladeira frost free'])
   const [novo, setNovo] = useState('')
   const [desconto, setDesconto] = useState(30)
   const [funil, setFunil] = useState('casa')

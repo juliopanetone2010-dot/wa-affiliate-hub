@@ -60,8 +60,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       {d && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <Stat rotulo="Membros nos grupos" valor={num(d.membros_total)} icone="pessoas"
-              detalhe={<span>{d.grupos.length} grupos ativos</span>} />
+            <Stat rotulo="Pessoas nos grupos" valor={num(d.membros_unicos ?? d.membros_total)} icone="pessoas"
+              detalhe={<span>{d.membros_unicos != null ? `sem contar admins e quem está em 2 grupos · ${num(d.membros_total)} somando` : `${d.grupos.length} grupos ativos`}</span>} />
             <Stat rotulo={`Ofertas postadas ${P}`} valor={num(d.posts_hoje)} icone="envio" tom="indigo"
               serie={d.posts_por_dia.map((x: any) => x.posts)}
               delta={delta(d.posts_hoje, d.ontem_ate_agora?.posts)} detalhe={<span>{d.posts_ultima_hora} na última hora</span>} />
