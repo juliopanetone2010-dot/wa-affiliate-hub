@@ -3,7 +3,7 @@ import { painelSeguro } from '@/lib/painel'
 import { Aviso, Cabecalho } from '@/components/ui'
 import ListaOfertas, { type ItemOferta } from '@/components/ListaOfertas'
 
-const FUNIS = [['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado'], ['perfume', 'Perfume']]
+const FUNIS = [['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Fitness'], ['perfume', 'Perfume']]
 
 export default async function Ofertas({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams

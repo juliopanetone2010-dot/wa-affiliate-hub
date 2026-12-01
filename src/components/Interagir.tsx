@@ -8,8 +8,8 @@ type Cfg = {
 }
 
 const PADRAO: Record<string, string> = {
-  casa: '📣 *Pessoal, o que vocês estão procurando pra casa?*\n\nResponde aqui embaixo com o produto que você quer comprar (ex.: air fryer, ventilador, jogo de panelas, lava e seca). Daqui a {espera} minutos eu garimpo as melhores ofertas do que vocês pedirem e posto aqui no grupo! 🛒',
-  mercado: '📣 *Pessoal, o que vocês querem de mercado?*\n\nResponde aqui embaixo com o que você está precisando (ex.: café, fralda, sabão em pó, papel higiênico). Daqui a {espera} minutos eu garimpo as melhores ofertas do que vocês pedirem e posto aqui no grupo! 🛒',
+  casa: '📣 *Pessoal, o que vocês estão procurando pra casa?*\n\nVota na enquete aqui embaixo 👇 Daqui a {espera} minutos eu garimpo as melhores ofertas do que tiver mais voto e posto aqui no grupo! 🛒',
+  mercado: '📣 *Pessoal, o que vocês estão procurando pro treino?*\n\nVota na enquete aqui embaixo 👇 Daqui a {espera} minutos eu garimpo as melhores ofertas do que tiver mais voto e posto aqui no grupo! 💪',
 }
 
 export default function Interagir({ inicial }: { inicial: Cfg }) {
@@ -76,7 +76,7 @@ export default function Interagir({ inicial }: { inicial: Cfg }) {
         </div>
 
         <div className="flex flex-wrap gap-4 text-sm">
-          {[['casa', 'Grupos Casa'], ['mercado', 'Grupo Mercado']].map(([k, n]) => (
+          {[['casa', 'Grupos Casa'], ['mercado', 'Grupo Fitness']].map(([k, n]) => (
             <label key={k} className="flex cursor-pointer items-center gap-2">
               <input type="checkbox" checked={!!c.funis[k]} onChange={(e) => set({ funis: { ...c.funis, [k]: e.target.checked } })} className="h-4 w-4 accent-emerald-600" />{n}
             </label>

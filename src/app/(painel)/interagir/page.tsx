@@ -23,7 +23,7 @@ export default async function PaginaInteragir() {
                 <li key={`${x.funil}-${x.id}`} className="py-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{x.quando}</span>
-                    <span className="text-xs text-apagado">{x.funil === 'mercado' ? 'Mercado' : 'Casa'} · {x.grupos?.length || 0} grupo(s)</span>
+                    <span className="text-xs text-apagado">{x.funil === 'mercado' ? 'Fitness' : 'Casa'} · {x.grupos?.length || 0} grupo(s)</span>
                     <span className={`pilula ${COR[x.status] || COR.aguardando}`}>{x.status}</span>
                   </div>
                   {x.pedidos?.length ? <div className="mt-1 text-xs">Pediram: {x.pedidos.map(([t, n]: [string, number]) => `${t} (${n})`).join(', ')}</div> : null}

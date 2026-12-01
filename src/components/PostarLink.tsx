@@ -108,7 +108,7 @@ export default function PostarLink() {
               <label htmlFor="funil-link" className="rotulo">Postar em</label>
               <select id="funil-link" value={funil} onChange={(e) => setFunil(e.target.value)} className="campo mt-1 w-full">
                 <option value="casa">Casa (#20 e #29)</option>
-                <option value="mercado">Mercado (#1)</option>
+                <option value="mercado">Fitness (#1)</option>
               </select>
             </div>
             <div className="flex flex-wrap gap-2 pt-1">

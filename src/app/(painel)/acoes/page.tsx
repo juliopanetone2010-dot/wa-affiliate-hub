@@ -34,7 +34,7 @@ export default async function Acoes() {
         <div className="cartao p-4 text-sm">
           <div className="rotulo">Ritmo do espelho</div>
           {ritmo.length ? ritmo.map(([arq, x]: [string, any]) => (
-            <div key={arq} className="mt-2 flex justify-between"><span>{arq.includes('acai') ? 'Mercado' : 'Casa'}</span><span className="pilula bg-fundo text-tinta">{x.modo} · normal {x.base} min</span></div>
+            <div key={arq} className="mt-2 flex justify-between"><span>{arq.includes('acai') ? 'Fitness' : 'Casa'}</span><span className="pilula bg-fundo text-tinta">{x.modo} · normal {x.base} min</span></div>
           )) : <div className="mt-2 text-xs text-apagado">Normal (turbo nunca usado)</div>}
           {prio.length > 0 && <div className="mt-3 text-xs text-apagado">{prio.length} item(ns) esperando na fila do painel</div>}
         </div>
@@ -72,7 +72,7 @@ export default async function Acoes() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{k + 1}. {p.nome}</div>
                       <div className="text-[11px] text-apagado">
-                        {{ fila: 'da fila do espelho', garimpo: 'do garimpo na hora', repost: 'repetição' }[p.tipo as string] || p.tipo} · {p.funil === 'mercado' ? 'Mercado' : 'Casa'} · na fila desde {p.desde.slice(11)}
+                        {{ fila: 'da fila do espelho', garimpo: 'do garimpo na hora', repost: 'repetição' }[p.tipo as string] || p.tipo} · {p.funil === 'mercado' ? 'Fitness' : 'Casa'} · na fila desde {p.desde.slice(11)}
                         {p.fora_janela ? <span className="ml-1 text-amber-700">· fora do horário: sai na abertura</span> : null}
                       </div>
                     </div>
@@ -88,7 +88,7 @@ export default async function Acoes() {
                 {proxEspelho.map((x: any, k: number) => (
                   <li key={k} className="flex items-center gap-3 py-2">
                     <span className="numero w-12 shrink-0 text-[15px]">{x.previsao}</span>
-                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.nome}</span><span className="text-[11px] text-apagado">{x.funil === 'mercado' ? 'Mercado' : x.funil === 'perfume' ? 'Perfume' : 'Casa'} · {x.loja}{x.vence_antes ? ' · vence antes da vez' : ''}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.nome}</span><span className="text-[11px] text-apagado">{x.funil === 'mercado' ? 'Fitness' : x.funil === 'perfume' ? 'Perfume' : 'Casa'} · {x.loja}{x.vence_antes ? ' · vence antes da vez' : ''}</span></span>
                   </li>
                 ))}
               </ul>

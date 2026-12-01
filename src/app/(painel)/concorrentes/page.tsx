@@ -35,7 +35,7 @@ export default async function Concorrentes({ searchParams }: { searchParams: Pro
           {['6', '24', '72'].map((h) => <Link key={h} href={url({ horas: h })} className={`aba ${horas === h ? 'aba-ativa' : ''}`}>{h} h</Link>)}
         </div>
         <div className="flex rounded-full bg-white p-1 shadow-cartao">
-          {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Mercado'], ['perfume', 'Perfume']].map(([v, n]) => <Link key={v} href={url({ funil: v })} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
+          {[['', 'Todos'], ['casa', 'Casa'], ['mercado', 'Fitness'], ['perfume', 'Perfume']].map(([v, n]) => <Link key={v} href={url({ funil: v })} className={`aba ${funil === v ? 'aba-ativa' : ''}`}>{n}</Link>)}
         </div>
       </Cabecalho>
       <div className="mb-5 flex flex-wrap items-center gap-2 text-[13px]">
