@@ -119,7 +119,7 @@ NICHOS = {
     'casa': ['papel higiênico', 'sabão para roupas', 'amaciante', 'detergente', 'desinfetante'],
     'limpeza': ['sabão para roupas', 'amaciante', 'detergente', 'desinfetante', 'água sanitária'],
     'higiene': ['papel higiênico', 'absorvente', 'creme dental', 'desodorante', 'sabonete'],
-    'mercado': ['café', 'cerveja', 'chocolate', 'azeite', 'leite em pó'],
+    'mercado': ['whey protein', 'creatina', 'pré treino', 'tênis corrida', 'legging fitness', 'smartwatch', 'halter'],
     'pet': ['ração para cães', 'ração para gatos', 'areia para gato'],
     'bebe': ['fralda', 'lenço umedecido', 'fórmula infantil'],
     'beleza': ['perfume', 'protetor solar', 'shampoo', 'hidratante'],
@@ -169,6 +169,27 @@ def relevante(termo, nome):
         return False
     t = _sem_acento(termo)
     return not any(x.startswith(a) for x in inicio[:2] for a in ACESSORIO if a not in t)
+
+
+def corrigir(termo, nomes):
+    """30/11 Julio: "se eu adicionar bicicleta (ou escrever errado) ele tem que garimpar". O ML já corrige a busca
+    ("biciclecta" traz bicicletas), mas o filtro procura a palavra digitada no nome. Troca cada palavra que não aparece
+    em nenhum nome pela mais parecida que aparece (difflib, 75%). Sem correção, devolve o termo como veio."""
+    import difflib
+    vocab = {}
+    for nm in nomes:
+        for w in re.findall(r'[a-z0-9]+', _sem_acento(nm)):
+            if len(w) > 2:
+                vocab[w] = vocab.get(w, 0) + 1
+    novas, mudou = [], False
+    for w in _sem_acento(termo).split():
+        if len(w) <= 2 or w in ENFEITE or any(w[:max(4, len(w) - 2)] in v for v in vocab):
+            novas.append(w)
+            continue
+        perto = difflib.get_close_matches(w, sorted(vocab, key=vocab.get, reverse=True)[:300], n=1, cutoff=0.75)
+        novas.append(perto[0] if perto else w)
+        mudou = mudou or bool(perto)
+    return ' '.join(novas) if mudou else termo
 
 
 def entender(termos):
@@ -265,10 +286,15 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10)
         except Exception as e:  # noqa: BLE001
             erros.append(f'{t}: {type(e).__name__}')
             continue
+        filtro = t
+        if t != GERAIS and lista and not any(relevante(t, x['nome']) for x in lista):
+            filtro = corrigir(t, [x['nome'] for x in lista])
+            if filtro != t:
+                explica.append(f'{t} = {filtro} (corrigi a escrita)')
         bons = [x for x in lista if x['desconto'] >= float(desconto_min) and x['por'] >= float(preco_min or 0)
-                and x['chave'] not in vistos and (t == GERAIS or relevante(t, x['nome']))]
+                and x['chave'] not in vistos and (t == GERAIS or relevante(filtro, x['nome']))]
         bons.sort(key=lambda x: (x['desconto'], x['comissao_pct'] or 0), reverse=True)
-        t = 'ofertas gerais' if t == GERAIS else t
+        t = 'ofertas gerais' if t == GERAIS else filtro
         for x in bons[:por_termo]:
             vistos.add(x['chave'])
             achados.append({**x, 'termo': t})

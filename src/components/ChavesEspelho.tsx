@@ -2,7 +2,7 @@
 import { useState } from 'react'
 
 type Flags = { espelhar: boolean; prioridade: boolean; tudo: boolean }
-const NOME: Record<string, string> = { casa: 'Casa', mercado: 'Mercado' }
+const NOME: Record<string, string> = { casa: 'Casa', mercado: 'Fitness' }
 const ROTULO: Record<keyof Flags, [string, string]> = {
   espelhar: ['Espelhar', 'posta as ofertas desse grupo nos nossos'],
   prioridade: ['Prioridade', 'as ofertas dele passam na frente da fila'],

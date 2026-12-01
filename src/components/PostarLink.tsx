@@ -47,7 +47,7 @@ export default function PostarLink() {
 
   async function enviar(acao: 'postar_agora' | 'enviar_fila') {
     if (!info?.ok) return
-    if (acao === 'postar_agora' && !confirm(`Postar agora nos grupos ${funil === 'casa' ? 'Casa' : 'Mercado'}?\n\n${nome}\n${brl(pv)}`)) return
+    if (acao === 'postar_agora' && !confirm(`Postar agora nos grupos ${funil === 'casa' ? 'Casa' : 'Fitness'}?\n\n${nome}\n${brl(pv)}`)) return
     setOcupado(acao === 'postar_agora' ? 'postar' : 'fila'); setMsg(null)
     const item = { chave: info.chave, mlb: info.mlb || info.asin, asin: info.asin, nome: nome.trim(), url: info.url, por: pv,
       de: dv > pv ? dv : undefined, foto: foto.trim(), funil, origem: 'garimpo', loja: info.loja, via_link: true,

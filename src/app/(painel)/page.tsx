@@ -48,7 +48,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     else if (c.ml.ok === false) alertas.push({ tom: 'perigo', titulo: 'Sessão do Mercado Livre recusada.', texto: c.so_curto ? 'Ofertas do ML estão paradas até reconectar.' : 'Ofertas saindo com link longo.', link: '/conexoes' })
     if (!c.meta.conectado) alertas.push({ tom: 'atencao', titulo: 'Meta Ads não conectado.', texto: 'O ROI usa gasto lançado à mão.', link: '/conexoes' })
   }
-  const pausas: Record<string, string> = { '.amazon-recusou': 'Amazon recusou a última conferência (pausa de 45 min).', '.ml-429': 'API do ML limitando o Casa.', '.ml-429-acai': 'API do ML limitando o Mercado.' }
+  const pausas: Record<string, string> = { '.amazon-recusou': 'Amazon recusou a última conferência (pausa de 45 min).', '.ml-429': 'API do ML limitando o Casa.', '.ml-429-acai': 'API do ML limitando o Fitness.' }
   for (const [k, v] of Object.entries(s.dados?.pausas || {})) if (v && pausas[k]) alertas.push({ tom: 'atencao', titulo: 'Pausa:', texto: pausas[k] })
   if (!alertas.length) alertas.push({ tom: 'ok', titulo: 'Tudo certo.', texto: 'Números conectados e robôs postando.' })
   const nAlertas = alertas.filter((a) => a.tom !== 'ok').length
@@ -143,7 +143,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             <Secao titulo="Posts por hora" sub="Últimas 24 horas, por funil. Buraco longo = robô parado ou fora do horário">
               <Barras dados={d.posts_por_hora} x="hora" series={[
                 { chave: 'casa', nome: 'Casa', cor: '#18181b' },
-                { chave: 'mercado', nome: 'Mercado', cor: '#a3d317' },
+                { chave: 'mercado', nome: 'Fitness', cor: '#a3d317' },
                 { chave: 'perfume', nome: 'Perfume', cor: '#9ca3af' },
               ]} />
             </Secao>

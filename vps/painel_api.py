@@ -164,7 +164,7 @@ NICHOS = [
     ('ferramentas', ['furadeira', 'parafusadeira', 'ferramenta', 'chave de', 'serra', 'trena', 'lavadora de alta', 'compressor', 'wap']),
     ('celular e info', ['smartphone', 'celular', 'iphone', 'galaxy', 'notebook', 'tablet', 'monitor', 'mouse', 'teclado', 'ssd', 'carregador', 'smartwatch', 'fone bluetooth']),
     ('games', ['ps5', 'playstation', 'xbox', 'nintendo', 'controle dualsense']),
-    ('mercado', ['cafe ', 'cerveja', 'chocolate', 'biscoito', 'leite', 'arroz', 'feijao', 'azeite', 'whey', 'creatina', 'refrigerante', 'vinho', 'achocolatado', 'fralda', 'papel higienico', 'shampoo', 'sabonete', 'desodorante', 'creme dental', 'racao', 'doces', 'bebida']),
+    ('fitness', ['whey', 'creatina', 'pre treino', 'pre-treino', 'proteina', 'barra de proteina', 'pasta de amendoim', 'bcaa', 'glutamina', 'multivitaminico', 'coqueteleira', 'halter', 'anilha', 'kettlebell', 'legging', 'dry fit', 'top fitness', 'academia', 'tenis de corrida', 'bicicleta', 'esteira', 'corda de pular', 'elastico']),
     ('beleza e perfume', ['perfume', 'colonia', 'maquiagem', 'batom', 'secador', 'chapinha', 'prancha', 'barbeador', 'creme', 'hidratante']),
     ('moda', ['tenis', 'camiseta', 'camisa', 'cueca', 'calca', 'bermuda', 'vestido', 'sandalia', 'chinelo', 'bolsa', 'mochila', 'relogio', 'meia', 'jaqueta', 'moletom']),
     ('bebe e pet', ['bebe', 'infantil', 'brinquedo', 'carrinho', 'pet', 'cachorro', 'gato']),
