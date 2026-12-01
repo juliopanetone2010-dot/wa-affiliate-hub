@@ -88,7 +88,7 @@ export default function Interagir({ inicial }: { inicial: Cfg }) {
 
         {(['casa', 'mercado'] as const).map((f) => (
           <div key={f}>
-            <label className="rotulo" htmlFor={`t-${f}`}>Texto da pergunta · {f === 'casa' ? 'Casa' : 'Mercado'}</label>
+            <label className="rotulo" htmlFor={`t-${f}`}>Texto da pergunta · {f === 'casa' ? 'Casa' : 'Fitness'}</label>
             <textarea id={`t-${f}`} rows={4} value={c.textos[f] ?? PADRAO[f]} onChange={(e) => set({ textos: { ...c.textos, [f]: e.target.value } })}
               className="mt-1 w-full rounded-xl border border-borda bg-white p-3 text-[13px] outline-none focus:border-esmeralda" />
             <p className="text-[11px] text-apagado">{'{espera}'} vira o tempo de espera. *texto* fica em negrito no WhatsApp.</p>
