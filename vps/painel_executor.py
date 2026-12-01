@@ -545,8 +545,9 @@ INTER_ESTADO = f'{MEU}/interagir-estado{SUF}.json'
 TEXTO_PADRAO = {
     'casa': '📣 *Pessoal, o que vocês estão procurando pra casa?*\n\nVota na enquete aqui embaixo 👇 Daqui a {espera} '
             'minutos eu garimpo as melhores ofertas do que tiver mais voto e posto aqui no grupo! 🛒',
-    'acai': '📣 *Pessoal, o que vocês querem de mercado?*\n\nVota na enquete aqui embaixo 👇 Daqui a {espera} minutos eu '
-            'garimpo as melhores ofertas do que tiver mais voto e posto aqui no grupo! 🛒',
+    # 30/11: o grupo do funil acai virou "Ofertas Fitness | Conferidos #1"
+    'acai': '📣 *Pessoal, o que vocês estão procurando pro treino?*\n\nVota na enquete aqui embaixo 👇 Daqui a {espera} minutos eu '
+            'garimpo as melhores ofertas do que tiver mais voto e posto aqui no grupo! 💪',
 }
 # 30/11 Julio: "cria a enquete e vê o que a galera votou ... lê depois de 30 min via servidor". Os grupos são só-admin,
 # então a resposta é por enquete (membro vota mesmo com o grupo fechado). Cada opção tem o termo de busca do garimpo.
@@ -558,13 +559,13 @@ ENQUETE_PADRAO = {
         {'nome': '🍳 Panelas', 'busca': 'jogo de panelas'}, {'nome': '🤖 Robô aspirador', 'busca': 'robô aspirador'},
         {'nome': '☕ Cafeteira', 'busca': 'cafeteira'}, {'nome': '🔧 Ferramentas', 'busca': 'parafusadeira'},
         {'nome': '🛏️ Cama e banho', 'busca': 'jogo de lençol'}, {'nome': '📱 Celular', 'busca': 'smartphone'}]},
-    'mercado': {'pergunta': 'O que você quer que eu procure em oferta agora? Pode marcar mais de uma 👇', 'opcoes': [
-        {'nome': '☕ Café', 'busca': 'café'}, {'nome': '👶 Fralda', 'busca': 'fralda'},
-        {'nome': '🧺 Sabão e amaciante', 'busca': 'sabão para roupas'}, {'nome': '🧻 Papel higiênico', 'busca': 'papel higiênico'},
-        {'nome': '🍺 Cerveja', 'busca': 'cerveja'}, {'nome': '🍫 Chocolate', 'busca': 'chocolate'},
-        {'nome': '🫒 Azeite e óleo', 'busca': 'azeite'}, {'nome': '🪥 Higiene', 'busca': 'creme dental'},
-        {'nome': '🐶 Ração', 'busca': 'ração para cães'}, {'nome': '🥛 Leite', 'busca': 'leite em pó'},
-        {'nome': '🧽 Limpeza', 'busca': 'detergente'}, {'nome': '💪 Suplementos', 'busca': 'whey protein'}]},
+    'mercado': {'pergunta': 'O que você quer que eu procure em oferta pro treino? Pode marcar mais de uma 👇', 'opcoes': [  # fitness
+        {'nome': '🥛 Whey protein', 'busca': 'whey protein'}, {'nome': '💪 Creatina', 'busca': 'creatina'},
+        {'nome': '⚡ Pré-treino', 'busca': 'pré treino'}, {'nome': '🍫 Barra de proteína', 'busca': 'barra de proteína'},
+        {'nome': '👟 Tênis de corrida', 'busca': 'tênis corrida'}, {'nome': '🩱 Legging e top', 'busca': 'legging fitness'},
+        {'nome': '👕 Camiseta dry fit', 'busca': 'camiseta dry fit'}, {'nome': '⌚ Relógio esportivo', 'busca': 'smartwatch'},
+        {'nome': '🏋️ Halteres', 'busca': 'halter'}, {'nome': '🥜 Pasta de amendoim', 'busca': 'pasta de amendoim'},
+        {'nome': '🥤 Coqueteleira e garrafa', 'busca': 'coqueteleira'}, {'nome': '💊 Vitaminas', 'busca': 'multivitamínico'}]},
 }
 VOTOS = f'{MEU}/votos.jsonl'
 LIXO_RESPOSTA = re.compile(r'https?://|^\W*$|^(ok|blz|vlw|obg|obrigad[oa]|kkk+|haha+|sim|nao|não|bom dia|boa tarde|boa noite|oi|ola|olá|amem|amém)\W*$', re.I)
@@ -939,8 +940,9 @@ def rodar_foco_ar():
 # produtos do nicho com bom desconto que não saíram nas últimas 24 h e posta um. Resultado da busca guardado 20 min.
 TAPA = f'{MEU}/tapa-buraco{SUF}.json'
 TERMOS_TAPA = {
-    'acai': ['café', 'sabão para roupas', 'amaciante', 'papel higiênico', 'fralda', 'detergente', 'creme dental',
-             'shampoo', 'desodorante', 'chocolate', 'azeite', 'cerveja', 'ração para cães', 'leite em pó', 'desinfetante'],
+    # 30/11 Julio: o Mercado #1 virou Ofertas Fitness (antes: café, sabão, amaciante, papel higiênico... backup em /root/waha/bak-fitness-3011/)
+    'acai': ['whey protein', 'creatina', 'pré treino', 'tênis corrida', 'legging fitness', 'top fitness',
+             'coqueteleira', 'smartwatch', 'barra de proteína', 'pasta de amendoim', 'halter', 'camiseta dry fit'],
     'casa': ['ar condicionado split inverter', 'air fryer', 'ventilador', 'jogo de panelas', 'aspirador de pó',
              'cafeteira', 'liquidificador', 'smart tv', 'geladeira frost free', 'lavadora de alta pressão', 'parafusadeira'],
 }
