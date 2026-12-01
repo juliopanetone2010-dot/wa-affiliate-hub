@@ -267,6 +267,64 @@ def postados_recentes(minutos):
     return out
 
 
+def cupons_vistos(horas=48):
+    """01/12 Julio: "quando garimpar, garimpa cupom também e fala se tem ou não". A página do produto no ML pede
+    reCAPTCHA para o servidor (não se contorna), então o cupom vem de duas fontes: (1) o mesmo produto postado com
+    cupom por um concorrente nas últimas 48 h (espelho-ofertas*.jsonl), por id do anúncio ou do catálogo; (2) os códigos
+    do canal oficial de afiliados do ML (cupons-ml.json), que valem em produtos elegíveis."""
+    import os
+    corte = (datetime.now(BRT) - timedelta(hours=horas)).strftime('%Y-%m-%d %H:%M')
+    vistos = {}
+    for arq in ('/root/waha/espelho-ofertas.jsonl', '/root/waha/espelho-ofertas-acai.jsonl'):
+        if not os.path.exists(arq):
+            continue
+        with open(arq, 'rb') as f:
+            f.seek(max(0, os.path.getsize(arq) - 6_000_000))
+            linhas = f.read().decode('utf-8', 'replace').splitlines()[1:]
+        for l in linhas:
+            try:
+                x = json.loads(l)
+            except ValueError:
+                continue
+            cod = str(x.get('cupom') or '').strip()
+            if not cod or (x.get('quando_brt') or '') < corte or not re.fullmatch(r'[A-Za-z0-9]{4,25}', cod):
+                continue
+            for k in (x.get('mlb'), x.get('asin')):
+                if k:
+                    vistos[str(k).upper()] = {'codigo': cod.upper(), 'onde': (x.get('grupo') or '')[:30],
+                                              'quando': (x.get('quando_brt') or '')[5:16], 'por_post': x.get('por')}
+    return vistos
+
+
+def cupom_canal(nome, por):
+    """Melhor código do canal oficial de afiliados do ML para o produto (mesma regra do robô: categoria e mínimo)."""
+    try:
+        import sys
+        sys.path.insert(0, '/root/waha')
+        import robo_ofertas as r
+        txt = r.cupom_canal(nome, por)
+    except Exception:  # noqa: BLE001
+        return None
+    m = re.search(r'\*([A-Z0-9]{4,25})\*\s*\S*\s*\(([^)]*)\)', txt or '')
+    return {'codigo': m.group(1), 'regra': m.group(2)} if m else None
+
+
+def por_cupom(achados):
+    vistos = cupons_vistos()
+    for x in achados:
+        v = vistos.get(str(x.get('chave') or '').upper()) or vistos.get(str(x.get('mlb') or '').upper())             or vistos.get(str(x.get('asin') or '').upper())
+        if v:
+            x['cupom'], x['cupom_info'] = v['codigo'], f"cupom {v['codigo']} visto no {v['onde']} ({v['quando']})"
+            continue
+        if x.get('loja', 'Mercado Livre') == 'Mercado Livre':
+            c = cupom_canal(x.get('nome', ''), float(x.get('por') or 0))
+            if c:
+                x['cupom'], x['cupom_info'] = c['codigo'], f"cupom do canal do ML {c['codigo']} ({c['regra']})"
+                continue
+        x['cupom'], x['cupom_info'] = None, 'sem cupom'
+    return achados
+
+
 def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10, mostrar_abaixo=False):
     """Produtos dos termos com desconto >= desconto_min, ordenados pelo desconto. Grava em garimpo.json."""
     achados, vistos, erros = [], set(), []
@@ -315,6 +373,10 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10,
     hoje = postados_recentes(24 * 60)
     for x in achados:
         x['postado_em'] = hoje.get(x['url'])
+    try:
+        por_cupom(achados)
+    except Exception:  # noqa: BLE001
+        pass
     res = {'quando': datetime.now(BRT).strftime('%Y-%m-%d %H:%M'), 'termos': termos, 'desconto_min': desconto_min,
            'itens': achados, 'erros': erros, 'buscados': lista_termos, 'entendi': explica}
     with open(f'{MEU}/garimpo.json', 'w', encoding='utf-8') as f:
