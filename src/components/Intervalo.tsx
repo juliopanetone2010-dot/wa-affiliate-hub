@@ -38,7 +38,7 @@ export default function Intervalo({ config }: { config: Record<string, Cfg> }) {
       <p className="mt-0.5 text-xs text-apagado">O espelho posta no máximo uma oferta a cada X minutos. Se o grupo ficar Y minutos sem nada, o robô entra com o garimpo próprio. Turbo e Desacelerar partem desse valor.</p>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         {config.casa && <Linha funil="casa" nome="Casa (#20 e #29)" cfg={config.casa} />}
-        {config.mercado && <Linha funil="mercado" nome="Fitness (#1)" cfg={config.mercado} />}
+        {config.mercado && <Linha funil="mercado" nome="Fitness (#23)" cfg={config.mercado} />}
       </div>
     </section>
   )

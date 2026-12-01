@@ -74,7 +74,7 @@ function Piloto({ termos, funilPadrao }: { termos: string[]; funilPadrao: string
           <label className="rotulo mt-3 block" htmlFor="pf">Grupo</label>
           <select id="pf" value={funil} onChange={(e) => setFunil(e.target.value)} className="campo mt-1 w-full">
             <option value="casa">Casa (#20 e #29)</option>
-            <option value="mercado">Fitness (#1)</option>
+            <option value="mercado">Fitness (#23)</option>
           </select>
         </div>
         <div className="flex flex-col justify-end gap-2">
@@ -167,7 +167,7 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
               <label htmlFor="funil" className="rotulo">Postar em</label>
               <select id="funil" value={funil} onChange={(e) => setFunil(e.target.value)} className="campo mt-1 w-full">
                 <option value="casa">Casa (#20 e #29)</option>
-                <option value="mercado">Fitness (#1)</option>
+                <option value="mercado">Fitness (#23)</option>
               </select>
             </div>
             <label className="flex cursor-pointer items-start gap-2 text-sm">
