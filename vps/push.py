@@ -110,6 +110,35 @@ def vendas():
     return len(novas)
 
 
+def vendas_amazon():
+    """01/12 Julio: "teve venda na Amazon e a dash não notificou". O relatório Tracking-Id é o ACUMULADO de 31/10 até
+    o dia mais recente lido (tag dos grupos + Other). Se o total de pedidos ou de ganhos subiu desde a última leitura,
+    avisa a diferença. Na 1ª vez só marca."""
+    dias = ler(f'{MEU}/amazon-relatorios.json', {}).get('dias', {})
+    if not dias:
+        return 0
+    ult = max(dias)
+    x = dias[ult]
+    o = x.get('other') or {}
+    atual = {'dia': ult, 'pedidos': float(x.get('pedidos') or 0) + float(o.get('pedidos') or 0),
+             'ganhos': float(x.get('ganhos') or 0) + float(o.get('ganhos') or 0),
+             'receita': float(x.get('receita_pedida') or 0) + float(o.get('receita_pedida') or 0)}
+    arq = f'{MEU}/push-amazon-visto.json'
+    visto = ler(arq, None)
+    gravar(arq, atual)
+    if visto is None or visto.get('dia', '') > ult:
+        return 0
+    novos = int(round(atual['pedidos'] - float(visto.get('pedidos') or 0)))
+    ganho = atual['ganhos'] - float(visto.get('ganhos') or 0)
+    if novos > 0:
+        rec = atual['receita'] - float(visto.get('receita') or 0)
+        enviar('vendas', f"{novos} pedido{'s' if novos > 1 else ''} novo{'s' if novos > 1 else ''} na Amazon",
+               f"{brl(rec)} em produtos pedidos" + (f" · comissão subiu {brl(ganho)}" if ganho >= 0.01 else ' · a comissão entra quando a Amazon enviar'), '/roi')
+    elif ganho >= 0.01:
+        enviar('vendas', f'Comissão da Amazon subiu {brl(ganho)}', 'Pedidos enviados viraram ganho', '/roi')
+    return max(novos, 0)
+
+
 def numeros():
     """Avisa quando uma sessão do WhatsApp sai do ar (e quando volta)."""
     env = {}
@@ -181,7 +210,7 @@ if __name__ == '__main__':
     elif cmd == 'enviar':
         print(enviar(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else '/'))
     elif cmd == 'vendas':
-        print(vendas())
+        print(vendas(), vendas_amazon())
     elif cmd == 'numeros':
         numeros()
     elif cmd == 'conexoes':

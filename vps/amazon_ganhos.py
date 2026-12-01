@@ -397,12 +397,13 @@ def rodada_download():
     if not ped.get('pendente'):
         hoje = datetime.now(BRT).date()
         recentes = [str(hoje - timedelta(days=i)) for i in (1, 2)]
+        # 01/12 Julio: "teve venda na Amazon e a dash não avisou". Hoje também entra (a cada 1 h) para o aviso no celular.
         antigos = [str(hoje - timedelta(days=i)) for i in range(3, DIAS + 1) if str(hoje - timedelta(days=i)) >= ANCORA]
         def velho(d, horas):
             x = ped['dias'].get(d)
             return not x or (datetime.now(BRT) - datetime.strptime(x['lido'], '%Y-%m-%d %H:%M').replace(tzinfo=BRT)).total_seconds() > horas * 3600
         # ontem/anteontem a cada 6 h; 3 a 14 dias a cada 2 dias (pedido enviado vira ganho); mais antigos uma vez
-        prox = next((d for d in recentes if velho(d, 6)), None) or \
+        prox = (str(hoje) if velho(str(hoje), 1) else None) or next((d for d in recentes if velho(d, 6)), None) or \
             next((d for d in antigos[:12] if velho(d, 48)), None) or next((d for d in antigos if d not in ped['dias']), None)
         if prox:
             _pedir_relatorio(exp, prox)
