@@ -1476,12 +1476,62 @@ def _anuncios_meta(q, cfg, a, b, ini, fim):
                       'cliques': sum(x['cliques'] for x in lista)}}
 
 
+def _chaves_post(nome='', *ids):
+    """Chaves para achar o mesmo produto: números do MLB (anúncio ou catálogo), ASIN e as 4 primeiras palavras do nome."""
+    out = set()
+    for i in ids:
+        for m in re.findall(r'MLB-?(\d{6,})', str(i or ''), re.I):
+            out.add('mlb' + m)
+        if re.fullmatch(r'B0[A-Z0-9]{8}', str(i or '')):
+            out.add(str(i))
+    pal = [w for w in re.findall(r'[a-z0-9]+', sem_acento((nome or '').lower())) if len(w) > 2][:4]
+    if len(pal) >= 3:
+        out.add('nome:' + ' '.join(pal))
+    return out
+
+
+def origem_vendas(vendas):
+    """01/12 Julio: "você consegue saber de qual grupo saiu a venda?". Todos os grupos usam o mesmo link de afiliado,
+    então o ML não diz o grupo. Aqui cruza o produto vendido com o que postamos nos 10 dias até a venda (id do MLB
+    ou nome) e diz em quais grupos ele saiu. Casa #20 e #29 recebem os mesmos posts: aí aparecem os dois."""
+    nomes = {g['id']: g['nome'].replace('Conferidos ', '').replace('Ofertas da ', '').replace(' | Conferidos', '')
+             for g in grupos_nossos()}
+    idx = collections.defaultdict(list)
+    corte = time.time() - 40 * 86400
+    for p in todos_posts():
+        if p['ts'] < corte:
+            continue
+        for k in _chaves_post(p.get('nome'), p.get('pid'), p.get('url'), p.get('link'), p.get('asin')):
+            idx[k].append(p)
+    for v in vendas:
+        if v.get('fonte') == 'amazon':
+            continue
+        fim = (v.get('data') or '') + ' 23:59'
+        ini = (datetime.strptime(v['data'], '%Y-%m-%d') - timedelta(days=10)).strftime('%Y-%m-%d') if v.get('data') else ''
+        achados = []
+        for k in _chaves_post(v.get('produto'), v.get('chave')):
+            achados += [p for p in idx.get(k, []) if ini <= p['data'] <= fim]
+        if not achados:
+            v['origem'] = 'indireta: comprou outro produto depois do clique' if v.get('tipo') != 'DIRECT' else 'não saiu nos grupos nos 10 dias antes (veio de outro link da conta: site, status ou link antigo)'
+            continue
+        ult = max(achados, key=lambda p: p['data'])
+        grupos = sorted({nomes.get(g, g) for p in achados for g in (p.get('grupos') or [])})
+        v['origem_grupos'] = grupos
+        v['origem'] = (f"postado em {', '.join(grupos)}" if grupos else f"postado no funil {ult['funil']}") +             f" · último post {ult['data'][8:10]}/{ult['data'][5:7]} {ult['data'][11:16]}" +             (f" ({len(achados)} posts)" if len(achados) > 1 else '')
+    return vendas
+
+
 def roi_dia(q):
     """Detalhe de um dia ou período: vendas do ML (produto, comissão, direta/indireta), gasto, entradas, cliques."""
     a, b, ini, fim = _janela_dias(q)
     c = comissoes()
     vendas = [l for l in c.get('linhas', []) if a <= (l.get('data') or '') <= b]
     vendas.sort(key=lambda l: l.get('comissao') or 0, reverse=True)
+    vendas = [dict(l) for l in vendas]
+    try:
+        origem_vendas(vendas)
+    except Exception:  # noqa: BLE001
+        pass
     diario = (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('dias', {})
     dias = [d for d in diario if a <= d <= b]
     gasto = None

@@ -84,7 +84,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
             </Secao>
           </div>
 
-          <Secao className="mt-6" titulo={`Vendas ${d.de === d.ate ? 'do dia' : 'do período'} (${d.vendas.length})`} sub={`Mercado Livre · atualizado ${d.atualizado_ml || '—'} · as mais recentes podem estar "em análise"`}>
+          <Secao className="mt-6" titulo={`Vendas ${d.de === d.ate ? 'do dia' : 'do período'} (${d.vendas.length})`} sub={`Mercado Livre · atualizado ${d.atualizado_ml || '—'} · as mais recentes podem estar "em análise" · 📍 em qual grupo o produto foi postado (Casa #20 e #29 recebem os mesmos posts)`}>
             {d.vendas.length ? (
               <div className="-mx-5 overflow-x-auto">
                 <table className="tabela">
@@ -93,7 +93,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
                     {d.vendas.map((v: any, i: number) => (
                       <tr key={i}>
                         <td className="w-14">{v.foto ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.foto} alt="" loading="lazy" className="h-10 w-10 rounded-lg border border-borda bg-white object-contain" /> : null}</td>
-                        <td><div className="max-w-[420px] truncate font-medium">{v.produto}</div><div className="text-[11px] text-apagado">{v.categoria}{v.loja ? ` · ${v.loja}` : ''}</div></td>
+                        <td><div className="max-w-[420px] truncate font-medium">{v.produto}</div><div className="text-[11px] text-apagado">{v.categoria}{v.loja ? ` · ${v.loja}` : ''}</div>{v.origem ? <div className={`mt-0.5 max-w-[420px] text-[11px] ${v.origem_grupos?.length ? 'font-medium text-esmeralda-escuro' : 'text-apagado'}`}>📍 {v.origem}</div> : null}</td>
                         <td className="num whitespace-nowrap text-xs">{v.data?.split('-').reverse().join('/')}</td>
                         <td><span className={`pilula ${v.tipo === 'DIRECT' ? 'bg-esmeralda-fundo text-esmeralda-escuro' : 'bg-indigo-50 text-indigo-700'}`}>{v.tipo === 'DIRECT' ? 'direta' : v.tipo === 'INDIRECT' ? 'indireta' : v.tipo || '—'}</span></td>
                         <td className="text-xs text-apagado">{STATUS[v.status] || v.status || '—'}</td>
