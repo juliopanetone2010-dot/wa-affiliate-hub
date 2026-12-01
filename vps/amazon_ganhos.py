@@ -322,6 +322,24 @@ def _linha_grupo(tabela, alvo=TAG):
     return None
 
 
+def _total_tabela(tabela):
+    """01/12 Julio ("teve +300 de comissão ontem"): soma de TODAS as tags do Tracking-Id. A Amazon troca a venda de
+    balde conforme o período (no dia 30/11 sozinho os R$ 351 caem em "Other"; no acumulado do mês, em conferidos-20),
+    então só o total da conta é estável. "-" (tráfego baixo, escondido) conta 0."""
+    cab = [c.lower() for c in tabela[0]] if tabela else []
+    campos = {'cliques': 'cliques', 'pedidos': 'produtos pedidos', 'receita_pedida': 'receita solicitada',
+              'enviados': 'produtos enviados', 'receita_enviada': 'receita de produtos enviados',
+              'ganhos': 'ganhos totais', 'devolvidos': 'produtos devolvidos'}
+    tot = {k: 0.0 for k in campos}
+    for l in tabela[1:]:
+        d = dict(zip(cab, l))
+        for k, pre in campos.items():
+            v = next((vv for kk, vv in d.items() if kk.startswith(pre)), None)
+            if v is not None and str(v).strip() not in ('-', ''):
+                tot[k] += _num(v) or 0
+    return tot
+
+
 def _pedir_relatorio(exp, dia):
     corpo = json.loads(exp['corpo'])
     q = corpo['query']
@@ -384,10 +402,11 @@ def rodada_download():
             # 30/11 Julio: "coloca other também" (venda sem tag identificada entra na Amazon, separada da tag dos grupos)
             ped['dias'][pend['dia']] = {**(_linha_grupo(tab) or {'ganhos': 0, 'pedidos': 0}),
                                         'other': _linha_grupo(tab, 'other') or {'ganhos': 0, 'pedidos': 0},
+                                        'total': _total_tabela(tab),
                                         'lido': datetime.now(BRT).strftime('%Y-%m-%d %H:%M')}
             ped['pendente'] = None
         elif x and x['status'] == 'NO_DATA':
-            ped['dias'][pend['dia']] = {'ganhos': 0, 'pedidos': 0, 'lido': datetime.now(BRT).strftime('%Y-%m-%d %H:%M')}
+            ped['dias'][pend['dia']] = {'ganhos': 0, 'pedidos': 0, 'total': {'ganhos': 0, 'pedidos': 0}, 'lido': datetime.now(BRT).strftime('%Y-%m-%d %H:%M')}
             ped['pendente'] = None
         elif x and x['status'] in ('FAILED', 'IN_AMBIGUOUS_STATE') or time.time() * 1000 - pend['ts'] > 3 * 3600 * 1000:
             ped['pendente'] = None  # tenta de novo depois
@@ -401,10 +420,10 @@ def rodada_download():
         antigos = [str(hoje - timedelta(days=i)) for i in range(3, DIAS + 1) if str(hoje - timedelta(days=i)) >= ANCORA]
         def velho(d, horas):
             x = ped['dias'].get(d)
-            return not x or (datetime.now(BRT) - datetime.strptime(x['lido'], '%Y-%m-%d %H:%M').replace(tzinfo=BRT)).total_seconds() > horas * 3600
+            return not x or 'total' not in x or (datetime.now(BRT) - datetime.strptime(x['lido'], '%Y-%m-%d %H:%M').replace(tzinfo=BRT)).total_seconds() > horas * 3600
         # ontem/anteontem a cada 6 h; 3 a 14 dias a cada 2 dias (pedido enviado vira ganho); mais antigos uma vez
         prox = (str(hoje) if velho(str(hoje), 1) else None) or next((d for d in recentes if velho(d, 6)), None) or \
-            next((d for d in antigos[:12] if velho(d, 48)), None) or next((d for d in antigos if d not in ped['dias']), None)
+            next((d for d in antigos[:12] if velho(d, 48)), None) or next((d for d in antigos if 'total' not in (ped['dias'].get(d) or {})), None)
         if prox:
             _pedir_relatorio(exp, prox)
             ped['pendente'] = {'dia': prox, 'ts': int(time.time() * 1000)}
@@ -412,10 +431,17 @@ def rodada_download():
     # grava no comissoes.json (uma linha por dia com ganho; o ROI soma por data)
     # cada entrada de ped['dias'] é o ACUMULADO de ANCORA até o dia; o dia = diferença para o último acumulado visível
     linhas = []
-    for serie, rotulo, tagv in (('grupo', 'Amazon (tag conferidosgrupo-20)', f'{TAG}-20'), ('other', 'Amazon (Other, sem tag)', 'Other')):
+    # 01/12: a 2ª série é o resto da conta (total de todas as tags menos a dos grupos): site conferidos-20, Other e afins.
+    # Fica com tag 'Other' para a API/dash separarem da tag dos grupos.
+    def _resto(x0):
+        t = x0.get('total')
+        if not t:
+            return None
+        return {k: float(t.get(k) or 0) - float(x0.get(k) or 0) for k in ('ganhos', 'enviados', 'pedidos', 'receita_enviada', 'receita_pedida')}
+    for serie, rotulo, tagv in (('grupo', 'Amazon (tag conferidosgrupo-20)', f'{TAG}-20'), ('other', 'Amazon (site conferidos-20, Other e outras tags)', 'Other')):
         ant = {'ganhos': 0.0, 'enviados': 0, 'pedidos': 0, 'receita_enviada': 0.0, 'receita_pedida': 0.0}
         for d, x0 in sorted(ped['dias'].items()):
-            x = x0 if serie == 'grupo' else x0.get('other')
+            x = x0 if serie == 'grupo' else _resto(x0)
             if not x or x.get('ganhos') is None:
                 continue  # a Amazon escondeu ("-") ou dia lido antes do Other: fica para o próximo acumulado visível
             dif = {k: float(x.get(k) or 0) - float(ant[k] or 0) for k in ant}
@@ -439,10 +465,10 @@ def rodada_download():
         ult = sorted(ped['dias'])[-1] if ped['dias'] else None
         x = ped['dias'].get(ult) or {}
         # só o acumulado mais recente diz se a Amazon publicou número novo
-        atualizacao.registrar('amazon', [ult, x.get('ganhos'), x.get('pedidos'), (x.get('other') or {}).get('ganhos')], 10)
+        atualizacao.registrar('amazon', [ult, x.get('ganhos'), x.get('pedidos'), (x.get('total') or {}).get('ganhos')], 10)
     except Exception:  # noqa: BLE001
         pass
-    status(True, f'{len(dias_ok)} de {DIAS} dias lidos · R$ {tot:.2f} na Amazon (tag dos grupos + Other)' + (f' · gerando {ped["pendente"]["dia"]}' if ped.get('pendente') else ''))
+    status(True, f'{len(dias_ok)} de {DIAS} dias lidos · R$ {tot:.2f} na Amazon (todas as tags)' + (f' · gerando {ped["pendente"]["dia"]}' if ped.get('pendente') else ''))
     return f'{len(dias_ok)} dias, R$ {tot:.2f}'
 
 

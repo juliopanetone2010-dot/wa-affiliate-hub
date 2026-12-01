@@ -35,7 +35,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
   return (
     <>
       <Cabecalho titulo="ROI e comissões" sub={`Comissão do Mercado Livre e da Amazon contra o gasto do Meta Ads · ${janela}`}
-        ajuda="Comissão: vem sozinha do painel de afiliados do Mercado Livre (vendas diretas = compraram o produto do link; indiretas = compraram outra coisa depois do clique). Gasto: Meta Ads pela API. ROI = (comissão − gasto) ÷ gasto. EPC = comissão por clique no link do ML. Escolha um dia para ver cada venda daquele dia. Amazon: o servidor gera e baixa o relatório Tracking-Id da Central de Associados e conta só a tag conferidosgrupo-20; a comissão entra quando a Amazon envia o pedido (pedido feito e ainda não enviado aparece à parte).">
+        ajuda="Comissão: vem sozinha do painel de afiliados do Mercado Livre (vendas diretas = compraram o produto do link; indiretas = compraram outra coisa depois do clique). Gasto: Meta Ads pela API. ROI = (comissão − gasto) ÷ gasto. EPC = comissão por clique no link do ML. Escolha um dia para ver cada venda daquele dia. Amazon: o servidor gera e baixa o relatório Tracking-Id da Central de Associados e soma todas as tags da conta, separando a dos grupos (conferidosgrupo-20) do resto (site conferidos-20, Other e outras; a Amazon troca a venda entre esses baldes conforme o período, por isso vão juntos); a comissão entra quando a Amazon envia o pedido (pedido feito e ainda não enviado aparece à parte).">
         <Periodo base="/roi" periodo={periodo} dia={sp.dia} grupo={sp.grupo} />
       </Cabecalho>
       <Aviso erro={dd.erro || s.erro} />
@@ -63,7 +63,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
             <div className="cartao p-5">
               <div className="flex items-center justify-between"><span className="rotulo">Amazon · grupos + Other</span><span className="pilula bg-amber-50 text-amber-800">relatório Tracking-Id</span></div>
               <div className="numero mt-2 text-3xl">{brl(d.por_loja?.amazon?.comissao || 0)}</div>
-              <div className="mt-1 text-xs text-apagado">tag conferidosgrupo-20 {brl(d.por_loja?.amazon?.comissao_grupo || 0)} · Other (venda sem tag identificada) {brl(d.por_loja?.amazon?.comissao_other || 0)} · comissão de {num(d.por_loja?.amazon?.vendas || 0)} produtos enviados ({brl(d.por_loja?.amazon?.receita || 0)}){d.por_loja?.amazon?.pedidos ? ` · ${d.por_loja.amazon.pedidos} pedidos feitos no período (${brl(d.por_loja.amazon.receita_pedida || 0)}), a comissão entra quando a Amazon envia` : ''}{d.por_loja?.amazon?.atualizado ? ` · lido ${d.por_loja.amazon.atualizado}` : ''}</div>
+              <div className="mt-1 text-xs text-apagado">tag conferidosgrupo-20 {brl(d.por_loja?.amazon?.comissao_grupo || 0)} · site conferidos-20, Other e outras tags {brl(d.por_loja?.amazon?.comissao_other || 0)} · comissão de {num(d.por_loja?.amazon?.vendas || 0)} produtos enviados ({brl(d.por_loja?.amazon?.receita || 0)}){d.por_loja?.amazon?.pedidos ? ` · ${d.por_loja.amazon.pedidos} pedidos feitos no período (${brl(d.por_loja.amazon.receita_pedida || 0)}), a comissão entra quando a Amazon envia` : ''}{d.por_loja?.amazon?.atualizado ? ` · lido ${d.por_loja.amazon.atualizado}` : ''}</div>
             </div>
           </div>
 

@@ -119,14 +119,15 @@ def vendas_amazon():
         return 0
     ult = max(dias)
     x = dias[ult]
-    o = x.get('other') or {}
-    atual = {'dia': ult, 'pedidos': float(x.get('pedidos') or 0) + float(o.get('pedidos') or 0),
-             'ganhos': float(x.get('ganhos') or 0) + float(o.get('ganhos') or 0),
-             'receita': float(x.get('receita_pedida') or 0) + float(o.get('receita_pedida') or 0)}
+    t = x.get('total')  # 01/12: total de todas as tags (site, grupos, Other); sem ele (leitura antiga), não compara
+    if not t:
+        return 0
+    atual = {'dia': ult, 'pedidos': float(t.get('pedidos') or 0), 'ganhos': float(t.get('ganhos') or 0),
+             'receita': float(t.get('receita_pedida') or 0)}
     arq = f'{MEU}/push-amazon-visto.json'
     visto = ler(arq, None)
-    gravar(arq, atual)
-    if visto is None or visto.get('dia', '') > ult:
+    gravar(arq, {**atual, 'total': True})
+    if visto is None or 'total' not in visto or visto.get('dia', '') > ult:
         return 0
     novos = int(round(atual['pedidos'] - float(visto.get('pedidos') or 0)))
     ganho = atual['ganhos'] - float(visto.get('ganhos') or 0)
@@ -135,7 +136,7 @@ def vendas_amazon():
         enviar('vendas', f"{novos} pedido{'s' if novos > 1 else ''} novo{'s' if novos > 1 else ''} na Amazon",
                f"{brl(rec)} em produtos pedidos" + (f" · comissão subiu {brl(ganho)}" if ganho >= 0.01 else ' · a comissão entra quando a Amazon enviar'), '/roi')
     elif ganho >= 0.01:
-        enviar('vendas', f'Comissão da Amazon subiu {brl(ganho)}', 'Pedidos enviados viraram ganho', '/roi')
+        enviar('vendas', f'Comissão da Amazon subiu {brl(ganho)}', f"Pedido enviado virou ganho · {brl(atual['ganhos'])} no mês", '/roi')
     return max(novos, 0)
 
 
