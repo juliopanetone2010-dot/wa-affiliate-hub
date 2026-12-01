@@ -695,13 +695,36 @@ def _responder_e_postar(cfg, x, pedidos):
         return
     # 30/11 Julio: "se votarem no ar pode postar repetido, não tem problema quando é o pessoal votando": vale o melhor
     # desconto mesmo que já tenha saído hoje (só não repete o que saiu nos últimos 10 min)
-    res = gp.garimpar(top, desconto_min=cfg['desconto_min'], por_termo=3, ignorar_min=10)
+    # 01/12 Julio: "teve uma que teve mais ar-condicionado e você mandou só 1 ar; pode mandar mais quando tiver mais
+    # voto daquele". As vagas (max_posts) se dividem pelos votos: cada item votado leva pelo menos 1, o mais votado
+    # leva a parte dele (7 de 11 votos com 5 vagas = 3 ares), até 5 por item. Produtos diferentes, o maior desconto antes.
+    total = sum(n for t, n in pedidos.most_common(cfg['max_posts'])) or 1
+    vagas = {t: max(1, min(5, int(cfg['max_posts'] * n / total + 0.5))) for t, n in pedidos.most_common(cfg['max_posts'])}
+    res = gp.garimpar(top, desconto_min=cfg['desconto_min'], por_termo=max(vagas.values()) + 2, ignorar_min=10)
     escolhidos, vistos = [], set()
     for t in top:
-        it = next((i for i in res.get('itens', []) if i.get('termo') == t and i['chave'] not in vistos), None)
-        if it:
+        for it in [i for i in res.get('itens', []) if i.get('termo') == t and i['chave'] not in vistos][:vagas[t]]:
             vistos.add(it['chave'])
             escolhidos.append(it)
+    # o que não completou as vagas no desconto da enquete: tenta de novo a partir de 10% (o ar quase nunca passa de 20%
+    # no ML) e na Amazon pela API. Ar-condicionado só aparelho de verdade (>= R$ 900, sem peça nem suporte).
+    faltam = {t: vagas[t] - sum(1 for i in escolhidos if i['termo'] == t) for t in top}
+    faltam = {t: n for t, n in faltam.items() if n > 0}
+    if faltam:
+        extra = gp.garimpar(list(faltam), desconto_min=10, por_termo=max(faltam.values()) + 3, ignorar_min=10).get('itens', [])
+        try:
+            extra += garimpo_amazon(list(faltam), 10, por_termo=max(faltam.values()))
+        except Exception:  # noqa: BLE001
+            pass
+        extra.sort(key=lambda i: i.get('desconto') or 0, reverse=True)
+        for t, n in faltam.items():
+            ar = 'ar condicionado' in gp._sem_acento(t)
+            for it in [i for i in extra if i.get('termo') == t and i['chave'] not in vistos and (not ar or i['por'] >= 900)][:n]:
+                vistos.add(it['chave'])
+                escolhidos.append(it)
+    # intercala (ar, parafusadeira, ar, air fryer, ar...) para não sair 3 ares em seguida
+    filas = [[i for i in escolhidos if i['termo'] == t] for t in top]
+    escolhidos = [f[k] for k in range(max((len(f) for f in filas), default=0)) for f in filas if k < len(f)]
     achou = [i['termo'] for i in escolhidos]
     faltou = [t for t in top if t not in achou]
     aviso = '🗳️ *Resultado da enquete:* ' + ', '.join(f'{p["opcao"]} ({p["votos"]})' for p in x.get('placar', [])[:len(top)]) + '.'
@@ -716,9 +739,10 @@ def _responder_e_postar(cfg, x, pedidos):
         time.sleep(2)
     prio = ler(PRIORIDADE, {'itens': []})
     for k, i in enumerate(escolhidos):
-        prio['itens'].insert(k, {'chave': i['chave'], 'mlb': i['mlb'], 'nome': i['nome'], 'url': i['url'], 'por': i['por'],
-                                 'de': i['de'], 'foto': i['foto'], 'funil': NOME_FUNIL, 'origem': 'garimpo',
-                                 'loja': 'Mercado Livre', 'tipo': 'garimpo', 'aid': f'interagir-{x["id"]}', 'ts': time.time()})
+        prio['itens'].insert(k, {'chave': i['chave'], 'mlb': i.get('mlb'), 'asin': i.get('asin'), 'nome': i['nome'], 'url': i['url'],
+                                 'por': i['por'], 'de': i['de'], 'foto': i['foto'], 'funil': NOME_FUNIL, 'origem': 'garimpo',
+                                 'pix': bool(i.get('pix')), 'preco_pix': i.get('preco_pix'),
+                                 'loja': i.get('loja') or 'Mercado Livre', 'tipo': 'garimpo', 'aid': f'interagir-{x["id"]}', 'ts': time.time()})
     gravar(PRIORIDADE, prio)
     x['status'] = 'feito'
     x['postar'] = [{'termo': i['termo'], 'nome': i['nome'], 'por': i['por'], 'desconto': i['desconto']} for i in escolhidos]
