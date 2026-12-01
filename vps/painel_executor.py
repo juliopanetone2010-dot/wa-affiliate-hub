@@ -952,6 +952,38 @@ TERMOS_TAPA = {
 }
 
 
+def garimpo_amazon(termos, desconto_min, por_termo=3):
+    """01/12 Julio: "no grupo de fitness só tá enviando Mercado Livre, vê se tem Amazon pra enviar também". Os
+    concorrentes de fitness postam pouca Amazon com ASIN; aqui o tapa-buraco garimpa a Amazon pela Creators API
+    (busca por palavra + preço/"de"/estoque do get_items). Só em estoque, com "de" e desconto >= desconto_min."""
+    import amazon_api
+    import garimpo_painel as gp
+    sys.path.insert(0, WAHA)
+    out = []
+    for t in termos:
+        try:
+            achados = [x for x in amazon_api.search_items(t, n=10) if x.get('asin') and gp.relevante(t, x.get('nome', ''))]
+            info, _ = amazon_api.get_items([x['asin'] for x in achados][:10]) if achados else ({}, None)
+        except Exception as e:  # noqa: BLE001
+            r.log(f'painel: tapa-buraco Amazon falhou em "{t}" ({str(e)[:60]})')
+            continue
+        bons = []
+        for a, y in (info or {}).items():
+            por, de = float(y.get('por') or 0), float(y.get('de') or 0)
+            if y.get('estoque') != 'IN_STOCK' or not por or de <= por:
+                continue
+            desc = 100 * (de - por) / de
+            if desc < desconto_min:
+                continue
+            foto = re.sub(r'\._[A-Z]{2}\d+_\.', '._SL1500_.', y.get('foto') or '')
+            bons.append({'url': f'https://www.amazon.com.br/dp/{a}', 'asin': a, 'chave': a, 'nome': y.get('nome', ''),
+                         'por': round(por, 2), 'de': round(de, 2), 'desconto': round(desc, 1), 'foto': foto,
+                         'loja': 'Amazon', 'termo': t})
+        bons.sort(key=lambda x: x['desconto'], reverse=True)
+        out += bons[:por_termo]
+    return out
+
+
 def rodar_tapa_buraco():
     if FUNIL not in TERMOS_TAPA or ler(TAPA, {}).get('desligado'):
         return
@@ -975,6 +1007,12 @@ def rodar_tapa_buraco():
         res = gp.garimpar(termos, desconto_min=max(25.0, float(c.get('DESCONTO_MIN') or 25)), por_termo=3, ignorar_min=24 * 60)
         itens = [i for i in res.get('itens', []) if not i.get('postado_em')]
         itens.sort(key=lambda i: (i.get('desconto') or 0), reverse=True)
+        if FUNIL == 'acai':  # 01/12: Fitness também com Amazon, intercalada com o ML (ML, Amazon, ML, Amazon...)
+            amz = [i for i in garimpo_amazon(termos, max(25.0, float(c.get('DESCONTO_MIN') or 25))) if not ja_postado(i['url'], 24 * 60)]
+            mistura = []
+            for k in range(max(len(itens), len(amz))):
+                mistura += ([amz[k]] if k < len(amz) else []) + ([itens[k]] if k < len(itens) else [])
+            itens = mistura
         est = {'busca_ts': time.time(), 'termos': termos, 'itens': itens[:15]}
     while itens:
         i = itens.pop(0)
