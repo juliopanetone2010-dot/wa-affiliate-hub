@@ -120,7 +120,7 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
   const itens: ItemOferta[] = (res?.itens || []).map((x: any) => ({
     chave: x.chave, mlb: x.mlb, nome: x.nome, foto: x.foto, loja: 'Mercado Livre', por: x.por, de: x.de, desconto: x.desconto,
     url: x.url, funil, origem: `garimpo: ${x.termo}`, pix: !!x.pix,
-    extra: [x.postado_em ? `já saiu hoje às ${x.postado_em.slice(11, 16)}` : '', x.pix ? 'preço no Pix' : '', x.comissao_pct ? `comissão ${x.comissao_pct}%` : '', x.vendidos ? `+${x.vendidos} vendidos` : ''].filter(Boolean).join(' · '),
+    extra: [x.abaixo_min ? `abaixo do mínimo (${Math.round(x.desconto || 0)}% off)` : '', x.postado_em ? `já saiu hoje às ${x.postado_em.slice(11, 16)}` : '', x.pix ? 'preço no Pix' : '', x.comissao_pct ? `comissão ${x.comissao_pct}%` : '', x.vendidos ? `+${x.vendidos} vendidos` : ''].filter(Boolean).join(' · '),
   }))
 
   const Chip = ({ t }: { t: string }) => (
@@ -189,7 +189,7 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
       {res && (
         <div>
           <div className="mb-3 text-sm text-apagado">
-            {res.itens?.length || 0} ofertas com {res.desconto_min}% ou mais · garimpo de {res.quando}
+            {(res.itens || []).filter((x: any) => !x.abaixo_min).length} ofertas com {res.desconto_min}% ou mais{(res.itens || []).some((x: any) => x.abaixo_min) ? ` · sem ${res.desconto_min}%+ em alguns produtos: mostro os melhores deles, marcados "abaixo do mínimo"` : ''} · garimpo de {res.quando}
             {res.erros?.length ? <span className="ml-2 text-perigo">{res.erros.join(' · ')}</span> : null}
             {res.buscados?.length ? <div className="mt-1 text-xs">Entendi e busquei: <b>{res.buscados.filter((t: string) => t !== '__gerais__').join(', ') || 'ofertas gerais'}</b>{res.entendi?.length ? ` (${res.entendi.join('; ')})` : ''}</div> : null}
           </div>

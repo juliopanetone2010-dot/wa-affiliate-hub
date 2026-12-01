@@ -145,7 +145,8 @@ ENFEITE = {'oferta', 'ofertas', 'promo', 'promocao', 'promoção', 'promocoes', 
            'mais', 'muito', 'nova', 'novo', 'urgente', 'hoje', 'ai', 'aí', 'aqui', 'esse', 'essa', 'isso', 'também', 'tambem'}
 
 
-ACESSORIO = ('suport', 'porta', 'dispens', 'acessori', 'capa', 'organiz', 'refil', 'adesiv', 'peca', 'tapete', 'saboneteira', 'lixeira')
+ACESSORIO = ('suport', 'porta', 'dispens', 'acessori', 'capa', 'organiz', 'refil', 'adesiv', 'peca', 'tapete', 'saboneteira', 'lixeira',
+             'control', 'filtro', 'tubo', 'mangueira', 'capacitor', 'placa', 'sensor', 'protetor', 'cobertura', 'kit instal', 'kit de instal', 'gas')
 
 
 def _sem_acento(t):
@@ -157,13 +158,15 @@ def relevante(termo, nome):
     """O produto é o que foi pedido? Todas as palavras do termo (raiz de 5 letras) no nome, e não é acessório dele
     (busca de "papel higiênico" trazia suporte de papel higiênico com 70% off)."""
     n = _sem_acento(nome)
-    palavras = [w[:max(4, len(w) - 2)] for w in _sem_acento(termo).split() if len(w) > 2 and w not in ENFEITE]
+    # 01/12 Julio ("escrevi ar condicionado e ele não conseguiu"): palavra de 2 letras ("ar", "tv") também conta;
+    # antes "ar condicionado" virava só "condicionado" e o nome tinha que começar com ela.
+    palavras = [w[:max(4, len(w) - 2)] for w in _sem_acento(termo).split() if len(w) >= 2 and w not in ENFEITE]
     if palavras and not all(w in n for w in palavras):
         return False
     # a palavra principal tem que estar no começo do nome (o produto em si), não no meio ("tapete absorvente")
     inicio = [w for w in re.findall(r'[a-z0-9]+', n) if w not in ('kit', 'com', 'de', 'para', 'unidades', 'un', 'und', 'pacote', 'combo', 'leve', 'pague') and not w.isdigit() and not re.fullmatch(r'kit\d+|\d+x?|\d+un', w)][:3]
     # palavra única: o nome tem que COMEÇAR com ela ("café" não pega "Filtro de Café"; 30/11 interagir)
-    inteira = [w for w in _sem_acento(termo).split() if len(w) > 2 and w not in ENFEITE]
+    inteira = [w for w in _sem_acento(termo).split() if len(w) >= 2 and w not in ENFEITE]
     # palavra única: o nome COMEÇA com ela inteira (aceita plural): "café" não pega "Cafeteira" nem "Filtro de Café"
     if len(palavras) == 1 and not (inicio and inicio[0].startswith(inteira[0]) and len(inicio[0]) - len(inteira[0]) <= 2):
         return False
@@ -264,7 +267,7 @@ def postados_recentes(minutos):
     return out
 
 
-def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10):
+def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10, mostrar_abaixo=False):
     """Produtos dos termos com desconto >= desconto_min, ordenados pelo desconto. Grava em garimpo.json."""
     achados, vistos, erros = [], set(), []
     lista_termos, explica = entender(termos)
@@ -294,11 +297,18 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10)
         bons = [x for x in lista if x['desconto'] >= float(desconto_min) and x['por'] >= float(preco_min or 0)
                 and x['chave'] not in vistos and (t == GERAIS or relevante(filtro, x['nome']))]
         bons.sort(key=lambda x: (x['desconto'], x['comissao_pct'] or 0), reverse=True)
+        if not bons and mostrar_abaixo and t != GERAIS:
+            # 01/12: só na tela Garimpar. Nada passou no desconto: mostra os 5 melhores do produto, marcados, em vez de
+            # voltar vazio (o ar quase nunca passa de 20% no ML). Os robôs não usam isso.
+            bons = sorted([x for x in lista if x['chave'] not in vistos and x['por'] >= float(preco_min or 0)
+                           and relevante(filtro, x['nome'])], key=lambda x: x['desconto'], reverse=True)[:5]
+            for x in bons:
+                x['abaixo_min'] = True
         t = 'ofertas gerais' if t == GERAIS else filtro
         for x in bons[:por_termo]:
             vistos.add(x['chave'])
             achados.append({**x, 'termo': t})
-    achados.sort(key=lambda x: x['desconto'], reverse=True)
+    achados.sort(key=lambda x: (not x.get('abaixo_min'), x['desconto']), reverse=True)
     # 30/11 Julio: "só garimpa o que a gente não postou nos últimos 10 min". O que saiu antes disso fica marcado.
     recentes = postados_recentes(ignorar_min)
     achados = [x for x in achados if x['url'] not in recentes]
