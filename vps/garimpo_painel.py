@@ -127,13 +127,15 @@ NICHOS = {
     'eletro': ['geladeira frost free', 'lavadora de roupas', 'micro-ondas', 'smart tv'],
     'roupas': ['camiseta masculina', 'tênis masculino', 'tênis feminino', 'calça jeans'],
     'suplementos': ['whey protein', 'creatina', 'multivitamínico'],
+    'fitness': ['whey protein', 'creatina', 'pré treino', 'tênis corrida', 'legging fitness', 'smartwatch', 'halter'],
     'ferramentas': ['parafusadeira', 'furadeira', 'lavadora de alta pressão'],
 }
 SINONIMOS = {'casa': 'casa', 'lar': 'casa', 'limpeza': 'limpeza', 'higiene': 'higiene', 'mercado': 'mercado',
              'supermercado': 'mercado', 'pet': 'pet', 'cachorro': 'pet', 'gato': 'pet', 'bebe': 'bebe', 'bebê': 'bebe',
              'beleza': 'beleza', 'cozinha': 'cozinha', 'eletro': 'eletro', 'eletrodomesticos': 'eletro',
              'eletrodomésticos': 'eletro', 'roupa': 'roupas', 'roupas': 'roupas', 'moda': 'roupas',
-             'suplemento': 'suplementos', 'suplementos': 'suplementos', 'ferramenta': 'ferramentas', 'ferramentas': 'ferramentas'}
+             'suplemento': 'suplementos', 'suplementos': 'suplementos', 'fitness': 'fitness', 'fit': 'fitness', 'treino': 'fitness',
+             'academia': 'fitness', 'maromba': 'fitness', 'ferramenta': 'ferramentas', 'ferramentas': 'ferramentas'}
 ENFEITE = {'oferta', 'ofertas', 'promo', 'promocao', 'promoção', 'promocoes', 'promoções', 'achadinho', 'achadinhos',
            'barato', 'barata', 'baratos', 'baratas', 'desconto', 'descontos', 'melhor', 'melhores', 'para', 'pra', 'pro',
            'de', 'do', 'da', 'dos', 'das', 'no', 'na', 'em', 'com', 'coisa', 'coisas', 'produto', 'produtos', 'item',

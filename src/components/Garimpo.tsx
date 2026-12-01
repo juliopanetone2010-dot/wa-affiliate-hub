@@ -11,8 +11,9 @@ const BLOCOS: [string, string[]][] = [
     'ventilador', 'climatizador', 'robô aspirador', 'aspirador vertical', 'cafeteira', 'jogo de panelas', 'panela elétrica de arroz', 'fogão', 'freezer']],
   ['Ferramentas', ['parafusadeira', 'furadeira', 'lavadora de alta pressão']],
   ['Roupas e calçados', ['camiseta masculina', 'tênis masculino', 'tênis feminino', 'calça jeans', 'moletom', 'kit cueca', 'kit meias']],
-  ['Suplementos e saúde', ['whey protein', 'creatina', 'multivitamínico']],
-  ['Mercado', ['café', 'cerveja', 'chocolate', 'fralda', 'sabão para roupas']],
+  // 30/11: o grupo de mercado virou Ofertas Fitness #23
+  ['Fitness (grupo #23)', ['whey protein', 'creatina', 'pré treino', 'barra de proteína', 'pasta de amendoim', 'tênis corrida',
+    'legging fitness', 'top fitness', 'camiseta dry fit', 'smartwatch', 'halter', 'coqueteleira', 'multivitamínico']],
 ]
 const nomeTermo = (t: string) => (t === GERAIS ? 'ofertas gerais (todos os nichos)' : t)
 const post = (rota: string, corpo: unknown) =>

@@ -344,7 +344,11 @@ def rodar_piloto():
     gravar(PILOTO, p)
     sys.path.insert(0, MEU)
     import garimpo_painel as gp
-    termos = gp.termos_que_vendem(6) if p.get('modo') == 'vende' else (p.get('termos') or [])
+    if p.get('modo') == 'vende':
+        # 30/11: no funil do grupo fitness (#23) "o que costuma vender" = os termos de fitness (as vendas da conta são de casa)
+        termos = TERMOS_TAPA['acai'][:6] if FUNIL == 'acai' else gp.termos_que_vendem(6)
+    else:
+        termos = p.get('termos') or []
     try:
         res = gp.garimpar(termos, float(p.get('desconto_min', 30)), 0, 6, ignorar_min=10)
     except Exception as e:  # noqa: BLE001
