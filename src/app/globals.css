@@ -31,3 +31,7 @@
   .aba { @apply rounded-full px-3.5 py-1.5 text-sm font-medium text-apagado hover:text-tinta; }
   .aba-ativa { @apply bg-noite text-white shadow-cartao hover:text-white; }
 }
+
+/* 01/12: resposta na hora ao clicar (componente Navegando) */
+@keyframes navega { 0% { transform: translateX(-100%) } 100% { transform: translateX(300%) } }
+body[data-navegando] main { opacity: .55; transition: opacity .15s ease; pointer-events: none }
