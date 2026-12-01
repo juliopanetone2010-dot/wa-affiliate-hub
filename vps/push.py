@@ -55,7 +55,10 @@ def chaves():
     return v
 
 
-def enviar(tipo, titulo, texto, url='/'):
+def enviar(tipo, titulo, texto, url='/', tag=None):
+    # 01/12 Julio: venda de ar e de cueca chegaram juntas e o celular só mostrou a cueca: com a mesma tag uma
+    # notificação substitui a outra. Cada venda agora leva tag própria.
+    tag = tag or f"{tipo}-{time.time_ns()}"
     from py_vapid import Vapid
     from pywebpush import WebPushException, webpush
     v = chaves()
@@ -68,7 +71,7 @@ def enviar(tipo, titulo, texto, url='/'):
             continue
         try:
             webpush(subscription_info=s['assinatura'],
-                    data=json.dumps({'title': titulo, 'body': texto, 'url': url, 'tag': tipo}, ensure_ascii=False),
+                    data=json.dumps({'title': titulo, 'body': texto, 'url': url, 'tag': tag}, ensure_ascii=False),
                     vapid_private_key=chave_vapid, vapid_claims={'sub': CONTATO}, ttl=3600,
                     headers={'Urgency': 'high'})  # entrega na hora (não espera o celular acordar)
             s['ultimo_envio'] = time.strftime('%Y-%m-%d %H:%M')
@@ -99,13 +102,21 @@ def vendas():
         return 0
     ja = set(vistas.get('itens', []))
     novas = [l for l in atuais if chave(l) not in ja]
-    for l in novas[:5]:
+    # 01/12 Julio: venda com mais de uma unidade (ar Vix 9000, vendas=2) vira um aviso por unidade, com a comissão
+    # dividida ("1 de 2 · Ar Condicionado..."). Limite e resumo contam unidades.
+    avisos = []
+    for l in novas:
+        un = max(1, int(float(l.get('vendas') or 1)))
         tipo = 'direta' if l.get('tipo') == 'DIRECT' else 'indireta'
-        enviar('vendas', f"Nova venda {tipo}: {brl(float(l.get('comissao') or 0))} de comissão",
-               f"{(l.get('produto') or '')[:90]}", f"/roi?dia={l.get('data')}")
-    if len(novas) > 5:
+        cada = float(l.get('comissao') or 0) / un
+        for k in range(un):
+            avisos.append((f"Nova venda {tipo}: {brl(cada)} de comissão",
+                           (f'{k + 1} de {un} · ' if un > 1 else '') + f"{(l.get('produto') or '')[:90]}", f"/roi?dia={l.get('data')}"))
+    for titulo, texto, url in avisos[:5]:
+        enviar('vendas', titulo, texto, url)
+    if len(avisos) > 5:
         total = sum(float(l.get('comissao') or 0) for l in novas)
-        enviar('vendas', f'{len(novas)} vendas novas no ML', f'{brl(total)} de comissão no total', '/roi')
+        enviar('vendas', f'{len(avisos)} vendas novas no ML', f'{brl(total)} de comissão no total', '/roi')
     gravar(vistas_arq, {'itens': list(ja | {chave(l) for l in atuais})[-5000:]})
     return len(novas)
 
