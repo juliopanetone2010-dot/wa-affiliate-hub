@@ -892,7 +892,22 @@ def saude():
                             'numero': (me.get('id') or '').split('@')[0][-4:]})
     except Exception as e:
         sessoes.append({'nome': 'waha', 'status': f'erro: {type(e).__name__}'})
-    flags = {f: os.path.exists(f'{WAHA}/{f}') for f in ('.amazon-recusou', '.ml-429', '.ml-429-acai', '.ml-busca-pausa')}
+    # 01/12 Julio ("que isso?"): o robô não apaga o arquivo quando a pausa acaba; ele só compara a idade. Antes o alerta
+    # ficava na tela para sempre (o do Fitness era de 30/11). Agora só conta se a pausa ainda está valendo.
+    def _pausado(f):
+        try:
+            m = os.stat(f'{WAHA}/{f}').st_mtime
+        except FileNotFoundError:
+            return False
+        if f == '.amazon-recusou':
+            minutos = int((ler_json(f'{WAHA}/robo-config.json', {}) or {}).get('PAUSA_RECUSA_MIN', 180))
+        else:
+            try:
+                minutos = int(float(open(f'{WAHA}/{f}').read().strip() or 5))
+            except (OSError, ValueError):
+                minutos = 5
+        return time.time() - m < minutos * 60
+    flags = {f: _pausado(f) for f in ('.amazon-recusou', '.ml-429', '.ml-429-acai', '.ml-busca-pausa')}
     return {'agora': ts_brt(agora()), 'arquivos': arquivos, 'sessoes': sessoes, 'pausas': flags}
 
 
