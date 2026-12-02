@@ -292,8 +292,42 @@ def cupons_vistos(horas=48):
             for k in (x.get('mlb'), x.get('asin')):
                 if k:
                     vistos[str(k).upper()] = {'codigo': cod.upper(), 'onde': (x.get('grupo') or '')[:30],
-                                              'quando': (x.get('quando_brt') or '')[5:16], 'por_post': x.get('por')}
+                                              'quando': (x.get('quando_brt') or '')[5:16], 'por_post': x.get('por'),
+                                              'quando_brt': x.get('quando_brt') or ''}
     return vistos
+
+
+def preco_com_cupom(v, por):
+    """01/12 Julio: "no preço coloca sempre o mais barato, com cupom e Pix ... mas confere antes pra ver se é aquilo
+    mesmo". Só vale cupom VISTO NO MESMO PRODUTO nas últimas 24 h, e o preço do post do concorrente tem que fechar com
+    o nosso: até 35% abaixo do preço de agora (mesma regra do espelho) e nunca acima. Cupom do canal não muda o preço
+    (o ML não confirma quanto ele abate no item)."""
+    if not v or not v.get('por_post'):
+        return None
+    corte = (datetime.now(BRT) - timedelta(hours=24)).strftime('%Y-%m-%d %H:%M')
+    pp = float(v['por_post'])
+    if (v.get('quando_brt') or '') < corte or not (por / 1.35 <= pp < por):
+        return None
+    # confere pela regra do código quando ele é do canal oficial (cupons-ml.json): o preço não pode ficar abaixo do que
+    # o cupom dá sobre o nosso preço de agora (ex.: LARCOMESTILO 8% até R$ 30 em R$ 293,48 = R$ 263,48, e não os R$ 255
+    # do post deles). Fica com o maior dos dois, o seguro.
+    try:
+        hoje = datetime.now(BRT).strftime('%Y-%m-%d')
+        cods = json.load(open('/root/waha/cupons-ml.json', encoding='utf-8')).get('cupons', [])
+        c = next((x for x in cods if x.get('codigo', '').upper() == v['codigo']), None)
+        if c:
+            if (c.get('valido_ate') or '9999') < hoje or float(c.get('minimo') or 0) > por:  # vencido ou abaixo do mínimo
+                return None
+            tira = float(c['valor']) if c['tipo'] == 'reais' else min(por * float(c['valor']) / 100, float(c.get('maximo') or 1e9))
+            pp = max(pp, por - tira)
+    except Exception:  # noqa: BLE001
+        pass
+    return round(pp, 2) if pp < por else None
+
+
+def cupom_do_item(chave='', mlb='', asin=''):
+    vistos = cupons_vistos(24)
+    return vistos.get(str(chave or '').upper()) or vistos.get(str(mlb or '').upper()) or vistos.get(str(asin or '').upper())
 
 
 def cupom_canal(nome, por):
@@ -315,6 +349,11 @@ def por_cupom(achados):
         v = vistos.get(str(x.get('chave') or '').upper()) or vistos.get(str(x.get('mlb') or '').upper())             or vistos.get(str(x.get('asin') or '').upper())
         if v:
             x['cupom'], x['cupom_info'] = v['codigo'], f"cupom {v['codigo']} visto no {v['onde']} ({v['quando']})"
+            base = min(float(x['por']), float(x.get('preco_pix') or x['por']))
+            pc = preco_com_cupom(v, base)
+            if pc:
+                x['preco_cupom'] = pc
+                x['cupom_info'] += f" · com o cupom R$ {pc:.2f}".replace('.', ',')
             continue
         if x.get('loja', 'Mercado Livre') == 'Mercado Livre':
             c = cupom_canal(x.get('nome', ''), float(x.get('por') or 0))

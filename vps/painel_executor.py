@@ -257,6 +257,18 @@ def postar_garimpo(i, janela_min=10):
     if i.get('preco_pix') and float(i['preco_pix']) < por:  # sempre o menor preço (30/11 Julio)
         por, pix = float(i['preco_pix']), True
     cupom = str(i.get('cupom') or '').strip()[:30]
+    # 01/12 Julio: sempre o menor preço, com cupom e Pix, conferido: cupom visto no MESMO produto em 24 h e preço do
+    # post do concorrente fechando com o nosso (garimpo_painel.preco_com_cupom). Vale para garimpo, enquete,
+    # tapa-buraco, foco-ar e Postar link.
+    try:
+        import garimpo_painel as gp
+        v = gp.cupom_do_item(i.get('chave'), i.get('mlb'), i.get('asin'))
+        pc = gp.preco_com_cupom(v, por) if v else None
+        if pc:
+            por, cupom = pc, v['codigo']
+            r.log(f"painel: {i.get('chave') or i.get('mlb')} sai com o cupom {cupom} visto no {v['onde']} ({v['quando']}): R$ {pc:.2f}")
+    except Exception:  # noqa: BLE001
+        pass
     texto = eg.texto_post(loja, i.get('nome', ''), por, de, cupom, link, pix)
     reg = {'loja': loja, 'fonte': 'link-painel' if i.get('via_link') else 'garimpo-painel', 'asin': i.get('asin'), 'termo': r.termo_do_nome(c, i.get('nome', '')) or 'achadinho',
            'url_produto': i['url'], 'link': link, 'nome': i.get('nome', ''), 'de': de or por, 'por': por, 'pix': pix,
