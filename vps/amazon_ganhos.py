@@ -422,7 +422,7 @@ def rodada_download():
             x = ped['dias'].get(d)
             return not x or 'total' not in x or (datetime.now(BRT) - datetime.strptime(x['lido'], '%Y-%m-%d %H:%M').replace(tzinfo=BRT)).total_seconds() > horas * 3600
         # ontem/anteontem a cada 6 h; 3 a 14 dias a cada 2 dias (pedido enviado vira ganho); mais antigos uma vez
-        prox = (str(hoje) if velho(str(hoje), 1) else None) or next((d for d in recentes if velho(d, 6)), None) or \
+        prox = (str(hoje) if velho(str(hoje), 0.5) else None) or next((d for d in recentes if velho(d, 6)), None) or \
             next((d for d in antigos[:12] if velho(d, 48)), None) or next((d for d in antigos if 'total' not in (ped['dias'].get(d) or {})), None)
         if prox:
             _pedir_relatorio(exp, prox)
