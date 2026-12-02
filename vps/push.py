@@ -77,13 +77,27 @@ def enviar(tipo, titulo, texto, url='/', tag=None):
             s['ultimo_envio'] = time.strftime('%Y-%m-%d %H:%M')
             enviados += 1
             vivos.append(s)
+            _registrar(tipo, titulo, s.get('nome'), 'ok')
         except WebPushException as e:
             cod = getattr(getattr(e, 'response', None), 'status_code', 0)
+            _registrar(tipo, titulo, s.get('nome'), f'erro {cod}: {str(e)[:120]}')
             if cod not in (404, 410):  # 404/410 = o celular cancelou: tira da lista
                 vivos.append(s)
     subs['itens'] = vivos
     gravar(SUBS, subs)
+    # 02/12 Julio: "caíram duas vendas e notificou só uma". As duas saíram no mesmo segundo e o iPhone (Apple Push)
+    # mostrou uma só. Agora cada aviso espera 4 s antes do próximo e fica registrado em push-envios.jsonl.
+    time.sleep(4)
     return enviados
+
+
+def _registrar(tipo, titulo, aparelho, res):
+    try:
+        with open(f'{MEU}/push-envios.jsonl', 'a', encoding='utf-8') as f:
+            f.write(json.dumps({'quando': time.strftime('%Y-%m-%d %H:%M:%S'), 'tipo': tipo, 'titulo': titulo,
+                                'aparelho': aparelho, 'resultado': res}, ensure_ascii=False) + '\n')
+    except OSError:
+        pass
 
 
 def brl(v):
