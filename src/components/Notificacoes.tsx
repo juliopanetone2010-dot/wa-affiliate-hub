@@ -85,7 +85,7 @@ export default function Notificacoes() {
         )}
         {msg && <p className="mt-3 text-sm font-medium text-esmeralda-escuro">{msg}</p>}
         <div className="mt-6 rounded-xl bg-fundo p-4 text-xs leading-relaxed text-apagado">
-          <b className="text-tinta">Quando chega:</b> vendas novas do Mercado Livre são conferidas a cada 30 minutos (o próprio ML leva algumas horas para mostrar a venda). Número do WhatsApp é conferido a cada minuto.
+          <b className="text-tinta">Quando chega:</b> vendas novas do Mercado Livre são conferidas a cada 3 minutos e as da Amazon a cada 30 (as duas lojas só publicam a venda de tempos em tempos, mais ou menos de 2 em 2 horas). Número do WhatsApp é conferido a cada minuto.
         </div>
       </section>
       <section className="cartao p-5">
