@@ -121,6 +121,28 @@ def vendas():
     return len(novas)
 
 
+def canceladas_ml():
+    """02/12 Julio: avisa quando uma venda do ML é cancelada ou devolvida (a comissão dela some do total)."""
+    c = ler(f'{MEU}/comissoes.json', {})
+    atuais = c.get('canceladas_ml') or []
+    arq = f'{MEU}/push-canceladas-vistas.json'
+    vistas = ler(arq, None)
+    ids = [str(x.get('id')) for x in atuais]
+    if vistas is None:
+        gravar(arq, {'itens': ids})
+        return 0
+    ja = set(vistas.get('itens', []))
+    novas = [x for x in atuais if str(x.get('id')) not in ja]
+    for x in novas[:5]:
+        enviar('vendas', f"Venda {'devolvida' if x.get('motivo') == 'devolução' else 'cancelada'}: -{brl(float(x.get('comissao_perdida') or 0))} de comissão",
+               f"{(x.get('produto') or '')[:90]}", f"/roi?dia={x.get('data')}")
+    if len(novas) > 5:
+        enviar('vendas', f'{len(novas)} vendas canceladas no ML',
+               f"-{brl(sum(float(x.get('comissao_perdida') or 0) for x in novas))} de comissão no total", '/roi')
+    gravar(arq, {'itens': list(ja | set(ids))[-5000:]})
+    return len(novas)
+
+
 def vendas_amazon():
     """01/12 Julio: "teve venda na Amazon e a dash não notificou". O relatório Tracking-Id é o ACUMULADO de 31/10 até
     o dia mais recente lido (tag dos grupos + Other). Se o total de pedidos ou de ganhos subiu desde a última leitura,
@@ -222,7 +244,7 @@ if __name__ == '__main__':
     elif cmd == 'enviar':
         print(enviar(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else '/'))
     elif cmd == 'vendas':
-        print(vendas(), vendas_amazon())
+        print(vendas(), vendas_amazon(), canceladas_ml())
     elif cmd == 'numeros':
         numeros()
     elif cmd == 'conexoes':

@@ -1591,6 +1591,7 @@ def roi_dia(q):
             'por_tipo': {k: round(v, 2) for k, v in tipo.items()}, 'por_loja': por_loja, 'vendas': vendas[:200],
             'atualizado_ml': (ler_json(f'{MEU}/ml-diario.json', {}) or {}).get('atualizado'), 'grupo': gsel,
             'comissao_da_conta': bool(gsel),
+            'canceladas': [x for x in (c.get('canceladas_ml') or []) if a <= (x.get('data') or '') <= b][:100],
             'grupos': [{'id': g['id'], 'nome': g['nome']} for g in grupos_nossos() if (ler_json(f'{WAHA}/membros-por-grupo.json', {}) or {}).get(g['id'])]}
 
 

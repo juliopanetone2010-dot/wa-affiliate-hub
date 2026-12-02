@@ -123,12 +123,24 @@ def main():
         status(False, f'{type(e).__name__}: {str(e)[:150]}')
         raise SystemExit(1)
 
-    linhas, ids = [], set()
+    linhas, ids, canceladas = [], set(), []
     for v in vendas:
         if v.get('id') in ids:
             continue
         ids.add(v.get('id'))
         if v.get('status') in ('CANCELLED', 'CANCELED'):
+            # 02/12 Julio: "atualiza na dash quando tiver pedido devolvido". Fica fora da comissão (vale 0), mas
+            # guardada à parte com a comissão que se perdeu, para a dash mostrar e o celular avisar.
+            try:
+                dia_c = datetime.strptime(v['date'], '%d/%m/%Y').strftime('%Y-%m-%d')
+            except Exception:  # noqa: BLE001
+                continue
+            canceladas.append({'id': v.get('id'), 'compra': v.get('purchaseId'), 'data': dia_c,
+                               'produto': (v.get('productName') or '')[:200], 'foto': v.get('productImage', ''),
+                               'valor': v.get('saleValue'), 'unidades': int(v.get('saleUnits') or 1),
+                               'motivo': {'REFUND': 'devolução'}.get(v.get('statusDetail') or '', (v.get('statusDetail') or 'cancelada').lower()),
+                               'comissao_perdida': round(float(v.get('saleValue') or 0) * float(v.get('commissionPercentage') or 0) / 100, 2),
+                               'tipo': v.get('saleType', '')})
             continue
         try:
             dia = datetime.strptime(v['date'], '%d/%m/%Y').strftime('%Y-%m-%d')
@@ -144,6 +156,7 @@ def main():
     c = ler(f'{MEU}/comissoes.json', {'linhas': [], 'importado': {}})
     datas = {l['data'] for l in linhas} | {(ini + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(DIAS + 1)}
     c['linhas'] = [l for l in c.get('linhas', []) if not (l.get('fonte') == 'ml' and l.get('data') in datas)] + linhas
+    c['canceladas_ml'] = sorted(canceladas, key=lambda x: x['data'], reverse=True)
     c.setdefault('importado', {})['ml'] = {'quando': datetime.now(BRT).strftime('%Y-%m-%d %H:%M'), 'linhas': len(linhas),
                                            'de': str(ini), 'ate': str(hoje), 'via': 'api do painel'}
     gravar(f'{MEU}/comissoes.json', c)

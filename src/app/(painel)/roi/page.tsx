@@ -106,6 +106,27 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
               </div>
             ) : <Vazio texto="Nenhuma venda nesse período." />}
           </Secao>
+          {d.canceladas?.length ? (
+            <Secao className="mt-6" titulo={`Canceladas e devolvidas (${d.canceladas.length})`} sub={`Mercado Livre · não entram na comissão · ${brl(d.canceladas.reduce((t: number, x: any) => t + (x.comissao_perdida || 0), 0))} de comissão perdida no período`}>
+              <div className="-mx-5 overflow-x-auto">
+                <table className="tabela">
+                  <thead><tr><th></th><th>Produto</th><th>Dia</th><th>Motivo</th><th className="text-right">Venda</th><th className="text-right">Comissão perdida</th></tr></thead>
+                  <tbody>
+                    {d.canceladas.map((v: any) => (
+                      <tr key={v.id}>
+                        <td className="w-14">{v.foto ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.foto} alt="" loading="lazy" className="h-10 w-10 rounded-lg border border-borda bg-white object-contain opacity-60" /> : null}</td>
+                        <td><div className="max-w-[420px] truncate font-medium text-apagado line-through">{v.produto}</div><div className="text-[11px] text-apagado">compra {v.compra}</div></td>
+                        <td className="num whitespace-nowrap text-xs">{v.data?.split('-').reverse().join('/')}</td>
+                        <td><span className="pilula bg-rose-50 text-rose-700">{v.motivo}</span></td>
+                        <td className="num text-right text-apagado">{v.valor ? brl(v.valor) : '—'}</td>
+                        <td className="num text-right font-semibold text-perigo">−{brl(v.comissao_perdida || 0)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Secao>
+          ) : null}
         </>
       )}
 

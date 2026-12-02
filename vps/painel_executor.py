@@ -931,45 +931,69 @@ TERMOS_AR = ['ar condicionado split inverter', 'ar condicionado split 12000 btus
 
 
 def rodar_foco_ar():
+    """02/12 Julio: "por que não está mandando ar de 5 em 5 min, e quando não der manda ao menos 1 a cada 15?".
+    Antes: só ML com 10%+, sem repetir em 6 h, a cada 10 min -> faltava ar e passava horas sem nenhum.
+    Agora: a cada `a_cada_min` (5) posta o melhor ar novo (ML ou Amazon, 10%+, não saiu nas últimas 2 h).
+    Sem ar novo bom e já `minimo_min` (15) sem nenhum ar: posta o melhor ar com 5%+ que não saiu na última 1 h
+    (pode repetir). Conta qualquer ar postado (espelho, robô, enquete), não só os deste foco."""
     if FUNIL != 'casa' or ler(FOCO_AR, {}).get('desligado'):
         return
     c = r.config()
     agora_ = agora()
     if not r.na_janela(c, agora_) or r.status_sessao() != 'WORKING':
         return
-    a_cada = float(ler(FOCO_AR, {}).get('a_cada_min') or 10)
-    corte6 = (agora_ - timedelta(hours=6)).strftime('%Y-%m-%d %H:%M:%S')
-    ult_ar, ja6 = None, set()
-    for x in r.postadas()[-400:]:
+    cfg = ler(FOCO_AR, {})
+    a_cada = float(cfg.get('a_cada_min') or 5)
+    minimo = float(cfg.get('minimo_min') or 15)
+    corte2 = (agora_ - timedelta(hours=2)).strftime('%Y-%m-%d %H:%M:%S')
+    corte1 = (agora_ - timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S')
+    ult_ar, ja2, ja1 = None, set(), set()
+    for x in r.postadas()[-600:]:
         if re.search(r"(^|[^a-z])ar[- ]?condicionado|(^|[^a-z])ar cond", (x.get("nome") or ""), re.I):
-            ult_ar = x.get('data_brt') or ult_ar
-            if (x.get('data_brt') or '') >= corte6:
-                ja6.add(x.get('url_produto'))
-                ja6.add(x.get('pid'))
-    if ult_ar and (agora_ - datetime.strptime(ult_ar, '%Y-%m-%d %H:%M:%S').replace(tzinfo=agora_.tzinfo)).total_seconds() < a_cada * 60:
+            d = x.get('data_brt') or ''
+            ult_ar = d or ult_ar
+            for alvo, corte in ((ja2, corte2), (ja1, corte1)):
+                if d >= corte:
+                    alvo.update(k for k in (x.get('url_produto'), x.get('pid'), x.get('asin')) if k)
+    parado = (agora_ - datetime.strptime(ult_ar, '%Y-%m-%d %H:%M:%S').replace(tzinfo=agora_.tzinfo)).total_seconds() / 60 if ult_ar else 999
+    if parado < a_cada:
         return
-    est = ler(FOCO_AR, {})
+    est = cfg
     itens = est.get('itens') or []
-    if not itens or time.time() - float(est.get('busca_ts') or 0) > 20 * 60:
+    if not itens or time.time() - float(est.get('busca_ts') or 0) > 15 * 60:
         import garimpo_painel as gp
-        res = gp.garimpar(TERMOS_AR, desconto_min=10, por_termo=6, ignorar_min=6 * 60)
+        res = gp.garimpar(TERMOS_AR, desconto_min=5, por_termo=8, ignorar_min=30)
         itens = [i for i in res.get('itens', []) if i.get('por', 0) >= 900]  # aparelho de verdade (sem peça/suporte)
-        itens.sort(key=lambda i: ((i.get('desconto') or 0) >= 25, i.get('desconto') or 0), reverse=True)
-        est = {**est, 'busca_ts': time.time(), 'itens': itens[:20]}
-    falhou = {k: t for k, t in (est.get('falhou') or {}).items() if time.time() - t < 6 * 3600}
-    while itens:
-        i = itens.pop(0)
-        if i['url'] in ja6 or i.get('mlb') in ja6 or i.get('chave') in ja6 or i['url'] in falhou or ja_postado(i['url'], 6 * 60):
-            continue
-        ok, det = postar_garimpo({**i, 'funil': 'casa'}, janela_min=6 * 60)
+        try:
+            itens += [i for i in garimpo_amazon(TERMOS_AR[:2], 5, por_termo=5) if i.get('por', 0) >= 900]
+        except Exception:  # noqa: BLE001
+            pass
+        vistos, unicos = set(), []
+        for i in sorted(itens, key=lambda i: i.get('desconto') or 0, reverse=True):
+            if i['url'] not in vistos:
+                vistos.add(i['url'])
+                unicos.append(i)
+        est = {**est, 'busca_ts': time.time(), 'itens': unicos[:40]}
+        itens = est['itens']
+    falhou = {k: t for k, t in (est.get('falhou') or {}).items() if time.time() - t < 2 * 3600}
+
+    def _ja(i, conj):
+        return i['url'] in conj or i.get('mlb') in conj or i.get('chave') in conj or i.get('asin') in conj
+
+    # 1º: ar novo bom (10%+, fora das últimas 2 h); 2º, só se já passou do mínimo: 5%+, fora da última 1 h
+    candidatos = [i for i in itens if (i.get('desconto') or 0) >= 10 and not _ja(i, ja2) and i['url'] not in falhou]
+    if not candidatos and parado >= minimo:
+        candidatos = [i for i in itens if not _ja(i, ja1) and i['url'] not in falhou]
+    for i in candidatos[:3]:
+        ok, det = postar_garimpo({**i, 'funil': 'casa'}, janela_min=60)
         if not ok:
-            falhou[i['url']] = time.time()  # sem foto boa etc.: não insiste por 6 h
-        est['falhou'] = falhou
-        r.log(f'painel: foco-ar (servidor): {i["nome"][:50]} R$ {i["por"]:.2f} ({i.get("desconto")}%) -> {det}')
+            falhou[i['url']] = time.time()  # sem foto boa etc.: não insiste por 2 h
+        r.log(f'painel: foco-ar (servidor, {parado:.0f} min sem ar): {i["nome"][:50]} R$ {i["por"]:.2f} ({i.get("desconto")}%) -> {det}')
         if ok:
             est['postados'] = int(est.get('postados') or 0) + 1
             break
-    est['itens'] = itens
+    est['falhou'] = falhou
+    est['a_cada_min'], est['minimo_min'] = a_cada, minimo
     gravar(FOCO_AR, est)
 
 
