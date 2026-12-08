@@ -13,7 +13,9 @@ const COR: Record<string, string> = {
 }
 
 export default async function Acoes() {
-  const [a, f, fl] = await Promise.all([painelSeguro('acoes'), painelSeguro('favoritos'), painelSeguro('fila')])
+  const [a, f, fl, ag] = await Promise.all([painelSeguro('acoes'), painelSeguro('favoritos'), painelSeguro('fila'), painelSeguro('agenda')])
+  const agenda = ag.dados?.itens || []
+  const perf = ag.dados?.perfume
   const proxEspelho = (fl.dados?.espelho || []).filter((x: any) => x.previsao).sort((x: any, y: any) => x.previsao.localeCompare(y.previsao)).slice(0, 8)
   const itens = a.dados?.itens || []
   const prio = a.dados?.prioridade || []
@@ -61,6 +63,35 @@ export default async function Acoes() {
           ) : <Vazio texto="Nenhum pedido ainda." />}
         </Secao>
         <div className="space-y-6">
+          {agenda.length > 0 && (
+            <Secao titulo="Agendados" sub="Posts com horário marcado · o servidor confere a cada 5 min">
+              <ul className="divide-y divide-borda text-[13px]">
+                {agenda.map((x: any) => (
+                  <li key={x.id} className="flex items-start gap-3 py-2.5">
+                    <div className="grid h-12 w-14 shrink-0 place-items-center rounded-2xl bg-noite text-center text-white">
+                      <div><div className="numero text-[15px] leading-none">{x.quando?.slice(11)}</div><div className="text-[9px] text-lima">{x.quando?.slice(8, 10)}/{x.quando?.slice(5, 7)}</div></div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{x.nome}</div>
+                      <div className="text-[11px] text-apagado">R$ {Number(x.por).toFixed(2).replace('.', ',')}{x.de ? ` (de R$ ${Number(x.de).toFixed(2).replace('.', ',')})` : ''}{x.cupom ? ` · cupom ${x.cupom}` : ''} · {x.conferir ? 'reconfere o preço na hora' : x.fonte}</div>
+                      {x.resultado ? <div className={`text-[11px] ${x.status === 'postado' ? 'text-esmeralda-escuro' : 'text-perigo'}`}>{x.resultado}</div> : null}
+                    </div>
+                    <span className={`pilula shrink-0 ${COR[x.status === 'postado' ? 'feito' : x.status === 'agendado' ? 'na fila' : 'recusado']}`}>{x.status}</span>
+                  </li>
+                ))}
+              </ul>
+            </Secao>
+          )}
+          {perf && (
+            <Secao titulo="Perfume todo dia" sub="Casa #20 e #29">
+              <div className="space-y-1.5 text-[13px]">
+                <div className="flex justify-between"><span>Amazon (vendido pela Amazon)</span><span className={`pilula ${perf.amazon.ativo ? COR.feito : COR.pendente}`}>{perf.amazon.ativo ? `${perf.amazon.qtd} às ${perf.amazon.horarios.join(' e ')}` : 'desligado'}</span></div>
+                <div className="flex justify-between"><span>Mercado Livre (árabe e importado)</span><span className={`pilula ${perf.ml.ativo ? COR.feito : COR.pendente}`}>{perf.ml.ativo ? `${perf.ml.qtd} às ${perf.ml.horarios.join(' e ')}` : 'desligado'}</span></div>
+                {perf.ml.rodada ? <div className="text-[11px] text-apagado">Última rodada do ML: {perf.ml.rodada.quando} · {perf.ml.rodada.achados} achados · {perf.ml.rodada.postados} postado(s)</div> : null}
+                {perf.ultimos?.length ? <div className="pt-2"><div className="rotulo">Últimos perfumes postados</div>{perf.ultimos.map((p: any, k: number) => <div key={k} className="truncate text-xs text-apagado">{p.data?.slice(5).replace('-', '/')} · {p.nome}</div>)}</div> : null}
+              </div>
+            </Secao>
+          )}
           {prio.length > 0 && (
             <Secao titulo="Fila do painel" sub="Sai um a cada intervalo do espelho, na frente do espelho · horário previsto">
               <ul className="divide-y divide-borda text-[13px]">

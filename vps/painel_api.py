@@ -1714,7 +1714,27 @@ def post_garimpar(corpo):
     return 200, r
 
 
-ROTAS_GET.update({'/anuncios-meta': anuncios_meta, '/roi-dia': roi_dia})
+def agenda(q):
+    """08/12 Julio: "posta todos esses nas próximas horas e posta perfumes todos os dias, avisa a dash". Posts com
+    horário (agenda-posts.json, posta_agenda.py a cada 5 min) e o perfume diário (Amazon pelo posta_perfume.py às
+    12h30/19h30, ML pelo perfume_ml.py às 12h40/19h40)."""
+    ag = ler_json(f'{MEU}/agenda-posts.json', {'itens': []}) or {'itens': []}
+    itens = sorted(ag.get('itens', []), key=lambda x: x.get('quando', ''))
+    perf = []
+    for x in todos_posts()[::-1]:
+        if len(perf) >= 8:
+            break
+        if re.search(r'perfum|lattafa|eau de (parfum|toilette)|edp|edt', x.get('nome') or '', re.I):
+            perf.append({'data': x['data'], 'nome': x['nome'], 'por': x.get('por'), 'loja': x.get('loja')})
+    ml = ler_json(f'{MEU}/perfume-ml.json', {}) or {}
+    return {'itens': [{k: v for k, v in x.items() if k not in ('url_conferir',)} for x in itens][-60:],
+            'perfume': {'amazon': {'ativo': os.path.exists('/etc/cron.d/perfume-diario'), 'horarios': ['12:30', '19:30'], 'qtd': 2},
+                        'ml': {'ativo': os.path.exists('/etc/cron.d/perfume-ml'), 'horarios': ['12:40', '19:40'], 'qtd': 1,
+                               'rodada': ml.get('rodada'), 'ultimo': ml.get('ultimo')},
+                        'ultimos': perf}}
+
+
+ROTAS_GET.update({'/anuncios-meta': anuncios_meta, '/roi-dia': roi_dia, '/agenda': agenda})
 ROTAS_GET.update({'/piloto': lambda q: piloto_estado()})
 ROTAS_GET.update({'/push': lambda q: push_info()})
 ROTAS_GET.update({'/garimpo': lambda q: ler_json(f'{MEU}/garimpo.json', {'itens': []})})
