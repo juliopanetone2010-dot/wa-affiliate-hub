@@ -364,7 +364,56 @@ def por_cupom(achados):
     return achados
 
 
-def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10, mostrar_abaixo=False):
+def garimpar_amazon(termos, desconto_min, preco_min=0, por_termo=5, mostrar_abaixo=False, vistos=None):
+    """09/12 Julio: "liga a Amazon no garimpar da dash". Busca por palavra na Creators API e confere preço, "de" e
+    estoque no get_items. Só em estoque; desconto só quando a própria Amazon mostra o "de"."""
+    import sys
+    if '/root/waha' not in sys.path:
+        sys.path.insert(0, '/root/waha')
+    import amazon_api
+    from concurrent.futures import ThreadPoolExecutor
+    vistos = vistos if vistos is not None else set()
+
+    def _um(t):
+        achados = [x for x in amazon_api.search_items(t, n=10) if x.get('asin')]
+        filtro = t
+        if achados and not any(relevante(t, x.get('nome', '')) for x in achados):
+            filtro = corrigir(t, [x.get('nome', '') for x in achados])
+        achados = [x for x in achados if relevante(filtro, x.get('nome', ''))]
+        info, _ = amazon_api.get_items([x['asin'] for x in achados][:10]) if achados else ({}, None)
+        lista = []
+        for a, y in (info or {}).items():
+            por, de = float(y.get('por') or 0), float(y.get('de') or 0)
+            if y.get('estoque') != 'IN_STOCK' or not por or por < float(preco_min or 0):
+                continue
+            desc = 100 * (de - por) / de if de > por else 0.0
+            foto = re.sub(r'\._[A-Z]{2}\d+_\.', '._SL1500_.', y.get('foto') or '')
+            lista.append({'url': f'https://www.amazon.com.br/dp/{a}', 'asin': a, 'chave': a, 'nome': y.get('nome', ''),
+                          'por': round(por, 2), 'de': round(de, 2) if de > por else None, 'desconto': round(desc, 1),
+                          'foto': foto, 'loja': 'Amazon', 'termo': filtro, 'comissao_pct': None})
+        return lista
+
+    def _tenta(t):
+        try:
+            return _um(t)
+        except Exception:  # noqa: BLE001
+            return []
+
+    out = []
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        resultados = list(ex.map(_tenta, termos))
+    for lista in resultados:
+        lista = sorted([x for x in lista if x['chave'] not in vistos], key=lambda x: x['desconto'], reverse=True)
+        bons = [x for x in lista if x['desconto'] >= float(desconto_min)]
+        if not bons and mostrar_abaixo:
+            bons = [dict(x, abaixo_min=True) for x in lista[:3]]
+        for x in bons[:por_termo]:
+            vistos.add(x['chave'])
+            out.append(x)
+    return out
+
+
+def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10, mostrar_abaixo=False, amazon=False):
     """Produtos dos termos com desconto >= desconto_min, ordenados pelo desconto. Grava em garimpo.json."""
     achados, vistos, erros = [], set(), []
     lista_termos, explica = entender(termos)
@@ -405,6 +454,12 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10,
         for x in bons[:por_termo]:
             vistos.add(x['chave'])
             achados.append({**x, 'termo': t})
+    if amazon:
+        try:
+            achados += garimpar_amazon([t for t in lista_termos if t != GERAIS], desconto_min, preco_min,
+                                       min(por_termo, 5), mostrar_abaixo, vistos)
+        except Exception as e:  # noqa: BLE001
+            erros.append(f'Amazon: {type(e).__name__}')
     achados.sort(key=lambda x: (not x.get('abaixo_min'), x['desconto']), reverse=True)
     # 30/11 Julio: "só garimpa o que a gente não postou nos últimos 10 min". O que saiu antes disso fica marcado.
     recentes = postados_recentes(ignorar_min)

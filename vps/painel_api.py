@@ -1709,7 +1709,8 @@ def post_garimpar(corpo):
     if not os.path.exists(f'{MEU}/sessoes/ml.json'):
         return 400, {'erro': 'conecte o Mercado Livre em Conexões primeiro'}
     r = garimpo_painel.garimpar(termos, float(corpo.get('desconto_min') or 30), float(corpo.get('preco_min') or 0),
-                                int(corpo.get('por_termo') or 10), mostrar_abaixo=True)
+                                int(corpo.get('por_termo') or 10), mostrar_abaixo=True,
+                                amazon=corpo.get('amazon', True) is not False)
     log_linha(f"painel: garimpo na hora ({', '.join(termos)[:80]}, desconto >= {corpo.get('desconto_min')}%): {len(r['itens'])} achados")
     return 200, r
 

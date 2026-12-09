@@ -112,13 +112,13 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
     setRes(j)
     if (postar && j.itens?.length) {
       const m = j.itens[0]
-      const p = await post('acao', { acao: 'postar_agora', itens: [{ chave: m.chave, mlb: m.mlb, nome: m.nome, url: m.url, por: m.preco_cupom || m.por, de: m.de, foto: m.foto, funil, origem: 'garimpo', loja: 'Mercado Livre', pix: !!m.pix, cupom: m.cupom || undefined }] })
+      const p = await post('acao', { acao: 'postar_agora', itens: [{ chave: m.chave, mlb: m.mlb, nome: m.nome, url: m.url, por: m.preco_cupom || m.por, de: m.de, foto: m.foto, funil, origem: 'garimpo', loja: m.loja || 'Mercado Livre', asin: m.asin, pix: !!m.pix, cupom: m.cupom || undefined }] })
       setMsg(p.ok ? `Pedido para postar "${m.nome.slice(0, 50)}" enviado. Sai em até 1 minuto (veja em Ações).` : 'Não consegui pedir o post.')
     }
   }
 
   const itens: ItemOferta[] = (res?.itens || []).map((x: any) => ({
-    chave: x.chave, mlb: x.mlb, nome: x.nome, foto: x.foto, loja: 'Mercado Livre', por: x.preco_cupom || x.por, de: x.de,
+    chave: x.chave, mlb: x.mlb, asin: x.asin, nome: x.nome, foto: x.foto, loja: x.loja || 'Mercado Livre', por: x.preco_cupom || x.por, de: x.de,
     desconto: x.preco_cupom && x.de ? Math.round(1000 * (x.de - x.preco_cupom) / x.de) / 10 : x.desconto,
     url: x.url, funil, origem: `garimpo: ${x.termo}`, pix: !!x.pix, cupom: x.cupom || undefined,
     extra: [x.cupom_info ? (x.cupom ? `🎟️ ${x.cupom_info}` : 'sem cupom') : '', x.abaixo_min ? `abaixo do mínimo (${Math.round(x.desconto || 0)}% off)` : '', x.postado_em ? `já saiu hoje às ${x.postado_em.slice(11, 16)}` : '', x.pix ? 'preço no Pix' : '', x.comissao_pct ? `comissão ${x.comissao_pct}%` : '', x.vendidos ? `+${x.vendidos} vendidos` : ''].filter(Boolean).join(' · '),
