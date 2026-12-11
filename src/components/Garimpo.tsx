@@ -95,6 +95,7 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
   const [funil, setFunil] = useState('casa')
   const [postar, setPostar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
+  const [loja, setLoja] = useState<'ambas' | 'ml' | 'amazon'>('ambas')
   const [res, setRes] = useState<any>(ultimo)
   const [msg, setMsg] = useState('')
 
@@ -105,7 +106,7 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
   async function garimpar(lista?: string[]) {
     const busca = lista || termos
     setOcupado(true); setMsg('')
-    const r = await post('garimpar', { termos: busca, desconto_min: desconto })
+    const r = await post('garimpar', { termos: busca, desconto_min: desconto, loja })
     const j = await r.json().catch(() => ({}))
     setOcupado(false)
     if (!r.ok) { setMsg(j.erro || `erro ${r.status}`); return }
@@ -161,6 +162,15 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
             </form>
           </div>
           <div className="space-y-4">
+            {/* 11/12 Julio: "coloca opção de garimpar só na Amazon" */}
+            <div>
+              <div className="rotulo">Onde garimpar</div>
+              <div role="group" aria-label="Onde garimpar" className="mt-1 flex rounded-full bg-white p-1 shadow-cartao">
+                {([['ambas', 'ML + Amazon'], ['ml', 'Só ML'], ['amazon', 'Só Amazon']] as const).map(([v, n]) => (
+                  <button key={v} type="button" onClick={() => setLoja(v)} aria-pressed={loja === v} className={`aba flex-1 ${loja === v ? 'aba-ativa' : ''}`}>{n}</button>
+                ))}
+              </div>
+            </div>
             <div>
               <label htmlFor="desc" className="rotulo">Desconto mínimo: <b className="text-tinta">{desconto}%</b></label>
               <input id="desc" type="range" min={10} max={70} step={5} value={desconto} onChange={(e) => setDesconto(Number(e.target.value))} className="mt-2 w-full accent-emerald-600" />
@@ -174,10 +184,10 @@ export default function Garimpo({ grupos, ultimo, inicial }: { grupos: Grupo[]; 
             </div>
             <label className="flex cursor-pointer items-start gap-2 text-sm">
               <input type="checkbox" checked={postar} onChange={(e) => setPostar(e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-600" />
-              <span>Postar a melhor oferta no grupo agora<span className="block text-xs text-apagado">a de maior desconto; o link sai como meli.la</span></span>
+              <span>Postar a melhor oferta no grupo agora<span className="block text-xs text-apagado">a de maior desconto; o link sai como meli.la ou com a tag da Amazon</span></span>
             </label>
             <button onClick={() => garimpar()} disabled={!termos.length || ocupado} className="botao-pri h-11 w-full">
-              {ocupado ? 'Garimpando no Mercado Livre…' : `Garimpar agora (${termos.length})`}
+              {ocupado ? `Garimpando ${loja === 'amazon' ? 'na Amazon' : loja === 'ml' ? 'no Mercado Livre' : 'no ML e na Amazon'}…` : `Garimpar agora (${termos.length})`}
             </button>
             <p className="text-[11px] leading-relaxed text-apagado">Fica de fora o que saiu nos grupos nos últimos 10 minutos.</p>
             {msg && <p className="text-xs font-medium text-esmeralda-escuro">{msg}</p>}

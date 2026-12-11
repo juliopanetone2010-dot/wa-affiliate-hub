@@ -1736,11 +1736,12 @@ def post_garimpar(corpo):
     termos = [str(t)[:60] for t in (corpo.get('termos') or []) if str(t).strip()][:12]
     if not termos:
         return 400, {'erro': 'escolha pelo menos um produto'}
-    if not os.path.exists(f'{MEU}/sessoes/ml.json'):
+    loja = corpo.get('loja') if corpo.get('loja') in ('ml', 'amazon') else 'ambas'  # 11/12: escolher a loja
+    if loja != 'amazon' and not os.path.exists(f'{MEU}/sessoes/ml.json'):
         return 400, {'erro': 'conecte o Mercado Livre em Conexões primeiro'}
     r = garimpo_painel.garimpar(termos, float(corpo.get('desconto_min') or 30), float(corpo.get('preco_min') or 0),
                                 int(corpo.get('por_termo') or 10), mostrar_abaixo=True,
-                                amazon=corpo.get('amazon', True) is not False)
+                                amazon=loja != 'ml', ml=loja != 'amazon')
     log_linha(f"painel: garimpo na hora ({', '.join(termos)[:80]}, desconto >= {corpo.get('desconto_min')}%): {len(r['itens'])} achados")
     return 200, r
 

@@ -413,7 +413,7 @@ def garimpar_amazon(termos, desconto_min, preco_min=0, por_termo=5, mostrar_abai
     return out
 
 
-def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10, mostrar_abaixo=False, amazon=False):
+def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10, mostrar_abaixo=False, amazon=False, ml=True):
     """Produtos dos termos com desconto >= desconto_min, ordenados pelo desconto. Grava em garimpo.json."""
     achados, vistos, erros = [], set(), []
     lista_termos, explica = entender(termos)
@@ -424,7 +424,7 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10,
         except Exception as e:  # noqa: BLE001
             return t, None, e
     with ThreadPoolExecutor(max_workers=4) as ex:
-        resultados = list(ex.map(_busca, lista_termos))
+        resultados = list(ex.map(_busca, lista_termos)) if ml else []
     for t, lista, erro in resultados:
         try:
             if erro:
@@ -457,7 +457,7 @@ def garimpar(termos, desconto_min=30, preco_min=0, por_termo=10, ignorar_min=10,
     if amazon:
         try:
             achados += garimpar_amazon([t for t in lista_termos if t != GERAIS], desconto_min, preco_min,
-                                       min(por_termo, 5), mostrar_abaixo, vistos)
+                                       min(por_termo, 5 if ml else 10), mostrar_abaixo, vistos)
         except Exception as e:  # noqa: BLE001
             erros.append(f'Amazon: {type(e).__name__}')
     achados.sort(key=lambda x: (not x.get('abaixo_min'), x['desconto']), reverse=True)
