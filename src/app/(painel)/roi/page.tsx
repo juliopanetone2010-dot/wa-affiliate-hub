@@ -13,7 +13,7 @@ const STATUS: Record<string, string> = { IN_REVIEW: 'em análise', APPROVED: 'ap
 export default async function Roi({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams
   const periodo = sp.periodo || '7d'
-  const qs = (sp.dia ? `dia=${sp.dia}` : `periodo=${periodo}`) + (sp.grupo ? `&grupo=${encodeURIComponent(sp.grupo)}` : '')
+  const qs = (sp.dia ? `dia=${sp.dia}` : sp.mes ? `mes=${sp.mes}` : `periodo=${periodo}`) + (sp.grupo ? `&grupo=${encodeURIComponent(sp.grupo)}` : '')
   const [s, dd, am] = await Promise.all([painelSeguro('roi?dias=30'), painelSeguro(`roi-dia?${qs}`), painelSeguro(`anuncios-meta?${qs}`)])
   const dados = s.dados
   const d = dd.dados
@@ -36,7 +36,7 @@ export default async function Roi({ searchParams }: { searchParams: Promise<Reco
     <>
       <Cabecalho titulo="ROI e comissões" sub={`Comissão do Mercado Livre e da Amazon contra o gasto do Meta Ads · ${janela}`}
         ajuda="Comissão: vem sozinha do painel de afiliados do Mercado Livre (vendas diretas = compraram o produto do link; indiretas = compraram outra coisa depois do clique). Gasto: Meta Ads pela API. ROI = (comissão − gasto) ÷ gasto. EPC = comissão por clique no link do ML. Escolha um dia para ver cada venda daquele dia. Amazon: o servidor gera e baixa o relatório Tracking-Id da Central de Associados e soma todas as tags da conta, separando a dos grupos (conferidosgrupo-20) do resto (site conferidos-20, Other e outras; a Amazon troca a venda entre esses baldes conforme o período, por isso vão juntos); a comissão entra quando a Amazon envia o pedido (pedido feito e ainda não enviado aparece à parte).">
-        <Periodo base="/roi" periodo={periodo} dia={sp.dia} grupo={sp.grupo} />
+        <Periodo base="/roi" periodo={periodo} dia={sp.dia} mes={sp.mes} grupo={sp.grupo} />
       </Cabecalho>
       <Aviso erro={dd.erro || s.erro} />
       <FiltroGrupo base="/roi" grupos={d?.grupos || []} atual={sp.grupo} params={sp} />

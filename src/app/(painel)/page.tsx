@@ -5,8 +5,8 @@ import { Barras } from '@/components/graficos'
 import Icone from '@/components/Icone'
 import { brl, num, pct } from '@/lib/formato'
 
-const PERIODOS: [string, string][] = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['30d', '30 dias']]
-const COMPARA: Record<string, string> = { hoje: 'vs ontem a esta hora', ontem: 'vs anteontem', '7d': 'vs 7 dias antes', '30d': 'vs 30 dias antes' }
+const PERIODOS: [string, string][] = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['30d', '30 dias'], ['mes', 'Este mês'], ['mes_passado', 'Mês passado']]
+const COMPARA: Record<string, string> = { hoje: 'vs ontem a esta hora', ontem: 'vs anteontem', '7d': 'vs 7 dias antes', '30d': 'vs 30 dias antes', mes: 'vs mesmos dias do mês passado', mes_passado: 'vs mês retrasado' }
 
 export default async function VisaoGeral({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams

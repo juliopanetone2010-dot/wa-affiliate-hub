@@ -372,7 +372,16 @@ def fluxo_grupos(desde, ate=None):
     return out
 
 
-PERIODOS = {'hoje': 'hoje', 'ontem': 'ontem', '7d': 'últimos 7 dias', '30d': 'últimos 30 dias'}
+PERIODOS = {'hoje': 'hoje', 'ontem': 'ontem', '7d': 'últimos 7 dias', '30d': 'últimos 30 dias',
+            'mes': 'este mês', 'mes_passado': 'mês passado'}
+
+
+def _inicio_mes(d, voltar=0):
+    """Primeiro dia do mês de d (voltar=1: do mês anterior)."""
+    y, m = d.year, d.month - voltar
+    while m < 1:
+        y, m = y - 1, m + 12
+    return d.replace(year=y, month=m, day=1)
 
 
 def janela(periodo, t):
@@ -384,6 +393,20 @@ def janela(periodo, t):
         n = 7 if periodo == '7d' else 30
         ini = hoje - (n - 1) * 86400  # mesmos dias do calendário que ROI e Anúncios
         return ini, t + 1, ini - n * 86400, t - n * 86400
+    if periodo in ('mes', 'mes_passado'):
+        # 10/12 Julio: "coloca opção na dash de ver no mês". Este mês x os mesmos dias do mês passado.
+        d = datetime.fromtimestamp(hoje, BRT).date()
+        if periodo == 'mes':
+            i = _inicio_mes(d)
+            ci = _inicio_mes(d, 1)
+            ini = datetime(i.year, i.month, 1, tzinfo=BRT).timestamp()
+            cini = datetime(ci.year, ci.month, 1, tzinfo=BRT).timestamp()
+            return ini, t + 1, cini, min(cini + (t - ini), ini)
+        i, ci = _inicio_mes(d, 1), _inicio_mes(d, 2)
+        ini = datetime(i.year, i.month, 1, tzinfo=BRT).timestamp()
+        fim = datetime(d.year, d.month, 1, tzinfo=BRT).timestamp()
+        cini = datetime(ci.year, ci.month, 1, tzinfo=BRT).timestamp()
+        return ini, fim, cini, ini
     return hoje, t + 1, hoje - 86400, t - 86400  # hoje x ontem até a mesma hora
 
 
@@ -1335,11 +1358,18 @@ def post_conexao(corpo):
 
 # ---------------------------------------------------------------- anúncios com o Meta (gasto, miniatura, posicionamento, idade)
 def _janela_dias(q):
-    """dia=AAAA-MM-DD (um dia) ou periodo=hoje|ontem|7d|30d -> (since, until, inicio_ts, fim_ts)."""
+    """dia=AAAA-MM-DD (um dia), mes=AAAA-MM ou periodo=hoje|ontem|7d|30d|mes|mes_passado -> (since, until, inicio_ts, fim_ts)."""
     hoje = datetime.now(BRT).date()
     if q.get('dia') and re.fullmatch(r'\d{4}-\d{2}-\d{2}', q['dia']):
         d = datetime.strptime(q['dia'], '%Y-%m-%d').date()
         a, b = d, d
+    elif q.get('mes') and re.fullmatch(r'\d{4}-\d{2}', q['mes']):
+        # 10/12 Julio: ver um mês inteiro (mes=AAAA-MM), até hoje se for o mês corrente
+        a = datetime.strptime(q['mes'] + '-01', '%Y-%m-%d').date()
+        b = min(_inicio_mes(a + timedelta(32)) - timedelta(1), hoje)
+    elif q.get('periodo') in ('mes', 'mes_passado'):
+        a = _inicio_mes(hoje, 1 if q['periodo'] == 'mes_passado' else 0)
+        b = hoje if q['periodo'] == 'mes' else _inicio_mes(hoje) - timedelta(1)
     else:
         p = q.get('periodo', '7d')
         a, b = {'hoje': (hoje, hoje), 'ontem': (hoje - timedelta(1), hoje - timedelta(1)),
